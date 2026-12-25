@@ -1,0 +1,161 @@
+package com.ejl191.weather.core
+
+import kotlinx.serialization.Serializable
+
+/** All values are metric (°C, m/s, hPa, mm, m) and all times are epoch seconds. Convert only for display. */
+@Serializable
+data class Place(
+    val name: String,
+    val region: String = "",
+    val latitude: Double,
+    val longitude: Double,
+)
+
+@Serializable
+data class Current(
+    val time: Long,
+    val temperature: Double,
+    val feelsLike: Double? = null,
+    val humidity: Double? = null,
+    val dewPoint: Double? = null,
+    val code: Int = 0,
+    val isDay: Boolean = true,
+    val cloudCover: Double? = null,
+    val pressure: Double? = null,
+    val visibility: Double? = null,
+    val windSpeed: Double? = null,
+    val windGust: Double? = null,
+    val windDirection: Double? = null,
+    val precipitation: Double? = null,
+)
+
+@Serializable
+data class Hour(
+    val time: Long,
+    val temperature: Double,
+    val feelsLike: Double? = null,
+    val precipitationChance: Double? = null,
+    val precipitation: Double? = null,
+    val code: Int = 0,
+    val isDay: Boolean = true,
+    val windSpeed: Double? = null,
+    val uvIndex: Double? = null,
+)
+
+@Serializable
+data class Day(
+    val time: Long,
+    val high: Double,
+    val low: Double,
+    val code: Int = 0,
+    val sunrise: Long? = null,
+    val sunset: Long? = null,
+    val precipitationChance: Double? = null,
+    val precipitation: Double? = null,
+    val snowfallCm: Double? = null,
+    val windMax: Double? = null,
+    val uvMax: Double? = null,
+)
+
+@Serializable
+data class Forecast(
+    val timeZone: String,
+    val elevation: Double? = null,
+    val current: Current,
+    val hours: List<Hour>,
+    val days: List<Day>,
+)
+
+@Serializable
+data class AirQuality(
+    val usAqi: Double? = null,
+    val pm25: Double? = null,
+    val pm10: Double? = null,
+    val ozone: Double? = null,
+    val nitrogenDioxide: Double? = null,
+    val sulphurDioxide: Double? = null,
+    val carbonMonoxide: Double? = null,
+)
+
+@Serializable
+data class Marine(
+    val waveHeight: Double? = null,
+    val wavePeriod: Double? = null,
+    val waveDirection: Double? = null,
+    val seaTemperature: Double? = null,
+)
+
+@Serializable
+data class Alert(
+    val id: String,
+    val event: String,
+    val headline: String = "",
+    val severity: String = "Unknown",
+    val urgency: String = "Unknown",
+    val area: String = "",
+    val description: String = "",
+    val instruction: String = "",
+    val sender: String = "",
+    val expires: Long? = null,
+)
+
+@Serializable
+data class StationObservation(
+    val stationId: String,
+    val stationName: String,
+    val time: Long,
+    val summary: String = "",
+    val temperature: Double? = null,
+    val dewPoint: Double? = null,
+    val windSpeed: Double? = null,
+    val pressure: Double? = null,
+)
+
+/** A narrative forecast period written by a local NWS office. */
+@Serializable
+data class NarrativePeriod(val name: String, val text: String)
+
+@Serializable
+data class NwsReport(
+    val office: String,
+    val radarStation: String? = null,
+    val periods: List<NarrativePeriod> = emptyList(),
+    val observation: StationObservation? = null,
+)
+
+@Serializable
+data class SpaceWeather(val kpIndex: Double, val time: String)
+
+@Serializable
+data class Earthquake(
+    val id: String,
+    val magnitude: Double,
+    val place: String,
+    val time: Long,
+    val depthKm: Double? = null,
+)
+
+enum class Source(val label: String) {
+    FORECAST("Open-Meteo forecast"),
+    ALERTS("NWS alerts"),
+    NWS("NWS local office"),
+    AIR("Open-Meteo air quality"),
+    MARINE("Open-Meteo marine"),
+    SPACE("NOAA space weather"),
+    QUAKES("USGS earthquakes"),
+}
+
+/** One refresh. Sources in [failures] could not be reached; the rest of the report still stands. */
+@Serializable
+data class WeatherReport(
+    val place: Place,
+    val fetchedAt: Long,
+    val forecast: Forecast,
+    val alerts: List<Alert> = emptyList(),
+    val nws: NwsReport? = null,
+    val air: AirQuality? = null,
+    val marine: Marine? = null,
+    val space: SpaceWeather? = null,
+    val quakes: List<Earthquake> = emptyList(),
+    val failures: Map<Source, String> = emptyMap(),
+)

@@ -1,0 +1,106 @@
+package com.ejl191.weather
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.ejl191.weather.core.Place
+import com.ejl191.weather.core.UnitSystem
+import com.ejl191.weather.core.WeatherReport
+import com.ejl191.weather.widget.WeatherWidget
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class UiState(
+    val report: WeatherReport? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+    val needsPlace: Boolean = false,
+)
+
+data class SearchState(val results: List<Place> = emptyList(), val busy: Boolean = false, val message: String? = null)
+
+class WeatherViewModel(app: Application) : AndroidViewModel(app) {
+    private val weather = app as WeatherApp
+    private val store = weather.store
+    private val locator = Locator(app)
+    private val state = MutableStateFlow(UiState())
+    private val searching = MutableStateFlow(SearchState())
+    private var refreshJob: Job? = null
+    private var searchJob: Job? = null
+
+    val ui: StateFlow<UiState> = state
+    val search: StateFlow<SearchState> = searching
+    val saved = store.saved
+
+    fun hasLocationPermission() = locator.allowed()
+
+    fun refresh() {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            val cached = store.saved.value.active?.let(store::report)
+            state.value = UiState(report = cached, loading = true)
+            locator.find()?.let { here -> store.update { it.copy(here = here) } }
+            val place = store.saved.value.active
+            if (place == null) {
+                state.value = UiState(needsPlace = true)
+                return@launch
+            }
+            // Never leave another town's weather on screen under a new name.
+            if (state.value.report?.place != place) state.update { it.copy(report = store.report(place)) }
+            try {
+                val report = weather.repository.report(place)
+                store.putReport(report)
+                state.value = UiState(report = report)
+                WeatherWidget.redrawAll(getApplication())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                state.update { it.copy(loading = false, error = "Couldn't reach the forecast service. Check your connection and try again.") }
+            }
+        }
+    }
+
+    fun select(place: Place?) {
+        store.update { s ->
+            s.copy(selected = place, places = if (place == null || place in s.places) s.places else s.places + place)
+        }
+        searching.value = SearchState()
+        refresh()
+    }
+
+    fun remove(place: Place) {
+        val wasActive = store.saved.value.selected == place
+        store.update { it.copy(places = it.places - place, selected = it.selected.takeIf { s -> s != place }) }
+        if (wasActive) refresh()
+    }
+
+    fun setUnits(units: UnitSystem) {
+        store.update { it.copy(units = units) }
+        WeatherWidget.redrawAll(getApplication())
+    }
+
+    fun find(query: String) {
+        searchJob?.cancel()
+        if (query.trim().length < 2) {
+            searching.value = SearchState()
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(300)
+            searching.update { it.copy(busy = true, message = null) }
+            searching.value = try {
+                val found = weather.repository.search(query)
+                SearchState(found, message = if (found.isEmpty()) "No places match “${query.trim()}”." else null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                SearchState(message = "Search is unavailable. Check your connection.")
+            }
+        }
+    }
+}

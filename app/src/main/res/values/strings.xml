@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Deco Weather</string>
+    <string name="widget_description">Current weather with the details you choose</string>
+</resources>
