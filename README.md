@@ -42,6 +42,10 @@ Set `LIVE_SHOTS=1` to also run the tests that call the real services.
 
 `core` is plain Kotlin: sources, parsing, tile addresses, units. `app` is the Android UI and widget.
 
+### Automatic versions
+
+Each code change pushed to the default branch is tested, signed and published under [Releases](https://github.com/ejl191/weather/releases/latest) with a higher version number, so it installs over the last one. Other branches and pull requests are only tested. This needs a repository secret named `SIGNING_KEY`: the base64 text of a zip of the `signing/` folder.
+
 ### Signing
 
 Release builds are signed with the permanent key in `signing/` (`deco-weather.p12` and `signing.properties`). Git ignores that folder. Android only installs an update signed with the same key, so keep a private backup and copy the folder into the project root before building a release. Without it, the build produces `app-release-unsigned.apk`, which will not install. For testing, use `assembleDebug`.

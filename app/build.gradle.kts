@@ -19,8 +19,8 @@ android {
         applicationId = "com.ejl191.weather"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("versionName").getOrElse("1.0")
     }
     if (signingFile.exists()) signingConfigs.create("release") {
         storeFile = signingFile.resolveSibling(signing.getProperty("storeFile"))
