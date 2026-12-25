@@ -20,7 +20,18 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
+      # Downloads only, never build output: this repository is public, and the release job handles the signing key.
+      # The path list must match in both jobs, so that a release can start from what the tests just downloaded.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ~/.m2/repository/org/robolectric
+          key: libraries-test-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            libraries-test-
+            libraries-
       - run: ./gradlew :core:test :app:testDebugUnitTest --continue --console=plain
 
   release:
@@ -41,6 +52,17 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      # See the note in the test job.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ~/.m2/repository/org/robolectric
+          key: libraries-release-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            libraries-release-
+            libraries-
       - name: Restore signing key
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
