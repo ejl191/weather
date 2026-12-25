@@ -29,7 +29,7 @@ class WeatherRepositoryTest {
         }
         server.start()
         val u = server.url("/")
-        repo = WeatherRepository(Http(), Endpoints(u, u, u, u, u, u, u, u, u))
+        repo = WeatherRepository(Http(retryDelays = listOf(1, 1)), Endpoints(u, u, u, u, u, u, u, u, u))
         ok("/v1/forecast", FORECAST)
         ok("/v1/air-quality", """{"current":{"us_aqi":42,"pm2_5":8.1}}""")
         ok("/v1/marine", """{"current":{"wave_height":null}}""")
@@ -40,7 +40,8 @@ class WeatherRepositoryTest {
             {"properties":{"id":"b","event":"Blizzard Warning","severity":"Extreme","ends":null,"expires":"2026-12-25T10:00:00-05:00"}}]}""")
         ok("/points/40.7128,-74.006", """{"properties":{"gridId":"OKX","gridX":33,"gridY":35,"radarStation":"KDIX"}}""")
         ok("/gridpoints/OKX/33,35/forecast", """{"properties":{"periods":[{"name":"Tonight","detailedForecast":"Snow."}]}}""")
-        ok("/gridpoints/OKX/33,35/stations", """{"features":[{"properties":{"stationIdentifier":"KNYC","name":"Central Park"}}]}""")
+        ok("/gridpoints/OKX/33,35/stations", """{"features":[{"properties":{"stationIdentifier":"BLANK","name":"Blank"}},{"properties":{"stationIdentifier":"KNYC","name":"Central Park"}}]}""")
+        ok("/stations/BLANK/observations/latest", """{"properties":{"timestamp":"2026-12-25T00:51:00+00:00","temperature":{"value":null}}}""")
         ok("/stations/KNYC/observations/latest", """{"properties":{"timestamp":"2026-12-25T00:51:00+00:00","temperature":{"value":-1.1},"windSpeed":{"value":36},"barometricPressure":{"value":101300}}}""")
     }
 
@@ -55,6 +56,7 @@ class WeatherRepositoryTest {
         assertEquals(listOf("Blizzard Warning", "Wind Advisory"), r.alerts.map { it.event })
         assertEquals(1798210800L, r.alerts[0].expires)
         assertEquals("KDIX", r.nws!!.radarStation)
+        assertEquals("KNYC", r.nws!!.observation!!.stationId)
         assertEquals(10.0, r.nws!!.observation!!.windSpeed!!, 0.001)
         assertEquals(1013.0, r.nws!!.observation!!.pressure!!, 0.001)
         assertNull(r.marine)
@@ -74,6 +76,24 @@ class WeatherRepositoryTest {
         val r = repo.report(nyc)
         assertEquals(setOf(Source.ALERTS, Source.AIR), r.failures.keys)
         assertNotNull(r.nws)
+    }
+
+    @Test fun `a busy server is retried, a missing page is not`() = runBlocking {
+        val body = routes.getValue("/v1/forecast")
+        var calls = 0
+        val normal = server.dispatcher
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.requestUrl!!.encodedPath == "/v1/forecast") {
+                    if (++calls < 3) MockResponse().setResponseCode(429) else body
+                } else normal.dispatch(request)
+        }
+        repo.report(paris)
+        assertEquals(3, calls)
+        routes -= "/v1/air-quality"
+        seen.clear()
+        assertEquals(setOf(Source.AIR), repo.report(paris).failures.keys)
+        assertEquals(1, seen.count { it.path!!.startsWith("/v1/air-quality") })
     }
 
     @Test fun `malformed alerts are a failure, not an all clear`() = runBlocking {

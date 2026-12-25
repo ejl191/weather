@@ -171,10 +171,10 @@ private fun AlertPanel(a: Alert, zone: ZoneId) {
     var open by rememberSaveable(a.id) { mutableStateOf(false) }
     Panel(a.event, Modifier.clickable(onClickLabel = if (open) "Hide details" else "Show details") { open = !open }, accent = Deco.Warning) {
         Text(
-            listOfNotNull("${a.severity} severity".takeIf { a.severity != "Unknown" }, a.expires?.let { "until ${it.format("EEE h:mm a", zone)}" }).joinToString(", "),
+            listOfNotNull(a.severity.takeIf { a.severity != "Unknown" }, a.expires?.let { "until ${it.format("EEE h:mm a", zone)}" }).joinToString(", "),
             style = MaterialTheme.typography.labelLarge, color = Deco.Warning,
         )
-        Text(a.headline.ifEmpty { a.area }, style = MaterialTheme.typography.bodyMedium)
+        Text(a.headline.ifEmpty { a.area }, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
         if (open) {
             // NWS wraps its text at a fixed width; rejoin lines but keep paragraphs.
             fun tidy(s: String) = s.replace(Regex("(?<!\n)\n(?!\n)"), " ")

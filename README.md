@@ -38,6 +38,8 @@ Needs JDK 17 or later and the Android SDK (platform 36).
     ./gradlew :app:assembleRelease                      # app/build/outputs/apk/release
     ./gradlew :core:test :app:testDebugUnitTest         # screenshots in app/build/shots
 
+Set `LIVE_SHOTS=1` to also run the tests that call the real services.
+
 `core` is plain Kotlin: sources, parsing, tile addresses, units. `app` is the Android UI and widget.
 
 Typefaces are Limelight, Poiret One and Josefin Sans, under the SIL Open Font License (see `licenses/`).

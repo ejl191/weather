@@ -63,6 +63,7 @@ fun DecoTheme(content: @Composable () -> Unit) {
             displayLarge = TextStyle(fontFamily = Deco.Numerals, fontSize = 112.sp, lineHeight = 116.sp),
             headlineMedium = TextStyle(fontFamily = Deco.Marquee, fontSize = 28.sp, lineHeight = 34.sp),
             titleMedium = TextStyle(fontFamily = Deco.Marquee, fontSize = 18.sp, lineHeight = 24.sp),
+            titleSmall = body(15, FontWeight.SemiBold),
             bodyLarge = body(17), bodyMedium = body(15), bodySmall = body(13),
             labelLarge = body(15, FontWeight.SemiBold), labelMedium = body(13, FontWeight.SemiBold),
             labelSmall = body(12, FontWeight.SemiBold),

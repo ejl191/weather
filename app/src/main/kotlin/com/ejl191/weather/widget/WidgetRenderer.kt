@@ -63,18 +63,19 @@ class WidgetRenderer(context: Context) {
 
         if (h < 90f) { // One row
             val mid = h / 2
-            text(c, units.temperature(current.temperature), left, mid + 13f, paint(numerals, 38f, IVORY), 84f)
             val room = right - left - 84f - 44f
+            number(c, units.temperature(current.temperature), left, mid + 13f, paint(numerals, 38f, IVORY), if (room < 50f) right - left - 40f else 78f)
+            Glyphs.draw(c, condition.sky, current.isDay, right - 18f, mid, 17f, metal)
+            if (room < 50f) return bitmap // Too narrow for words.
             text(c, report.place.name, left + 84f, mid - 3f, paint(marquee, 14f, metal), room)
             text(c, alert?.event ?: condition.label, left + 84f, mid + 14f, paint(body, 12f, if (alert != null) WARNING else IVORY), room)
-            Glyphs.draw(c, condition.sky, current.isDay, right - 18f, mid, 17f, metal)
             return bitmap
         }
 
         val compact = w < 200f
         val glyph = if (compact) 18f else 30f
         text(c, report.place.name, left, 29f, paint(marquee, 15f, metal), right - left - 2 * glyph - 8f)
-        text(c, units.temperature(current.temperature), left, 77f, paint(numerals, 52f, IVORY), right - left - 2 * glyph)
+        number(c, units.temperature(current.temperature), left, 77f, paint(numerals, 52f, IVORY), right - left - 2 * glyph - 4f)
         Glyphs.draw(c, condition.sky, current.isDay, right - glyph, if (compact) 36f else 48f, glyph, metal)
         text(c, alert?.event ?: condition.label, left, 96f, paint(body, 13f, if (alert != null) WARNING else IVORY), right - left)
 
@@ -119,7 +120,7 @@ class WidgetRenderer(context: Context) {
             val x = left + width * (i + 0.5f)
             text(c, cell.label, x, top + 8f, paint(body, 11f, MUTED, Paint.Align.CENTER), width)
             Glyphs.draw(c, Condition.of(cell.code).sky, cell.day, x, top + 23f, 10f, config.metal.color)
-            text(c, cell.value, x, top + 47f, paint(body, 12f, IVORY, Paint.Align.CENTER), width)
+            number(c, cell.value, x, top + 47f, paint(body, 12f, IVORY, Paint.Align.CENTER), width - 4f)
         }
     }
 
@@ -143,6 +144,13 @@ class WidgetRenderer(context: Context) {
         TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             typeface = face; textSize = size; color = ink; textAlign = alignment
         }
+
+    /** Shrinks to fit. A cut-off temperature would read as a different temperature. */
+    private fun number(c: Canvas, s: String, x: Float, y: Float, p: TextPaint, max: Float) {
+        val width = p.measureText(s)
+        if (width > max && max > 0) p.textSize *= max / width
+        c.drawText(s, x, y, p)
+    }
 
     private fun text(c: Canvas, s: String, x: Float, y: Float, p: TextPaint, max: Float) {
         val fitted = TextUtils.ellipsize(s, p, max.coerceAtLeast(0f), TextUtils.TruncateAt.END)

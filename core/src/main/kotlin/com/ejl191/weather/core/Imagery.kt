@@ -63,8 +63,9 @@ class SatelliteCatalog(private val http: Http, private val at: Endpoints) {
     /** The newest [count] images, oldest first. Empty if the feed has nothing recent. */
     suspend fun frames(satellite: Satellite, now: Instant, count: Int): List<TileFrame> {
         val daily = satellite.cadence == Cadence.DAILY
+        // NASA lists live frames a little before all their tiles are published.
         // Today's polar-orbiter mosaic is still being filled in, so end with yesterday.
-        val until = if (daily) now.truncatedTo(ChronoUnit.DAYS).minus(1, ChronoUnit.DAYS) else now.truncatedTo(ChronoUnit.SECONDS)
+        val until = if (daily) now.truncatedTo(ChronoUnit.DAYS).minus(1, ChronoUnit.DAYS) else now.truncatedTo(ChronoUnit.SECONDS).minus(35, ChronoUnit.MINUTES)
         val from = if (daily) until.minus(14, ChronoUnit.DAYS) else until.minus(6, ChronoUnit.HOURS)
         val url = at.gibs.newBuilder().addPathSegments(
             "wmts/epsg3857/best/1.0.0/${satellite.layer}/default/${satellite.tileMatrix}/all/" +
@@ -108,9 +109,12 @@ class Radar(private val http: Http, private val at: Endpoints) {
         /** NEXRAD base reflectivity mosaic for the contiguous US, from 50 minutes ago to now. */
         fun nexrad(now: Instant): List<TileFrame> = (50 downTo 0 step 5).map { ago ->
             val layer = if (ago == 0) "nexrad-n0q-900913" else "nexrad-n0q-900913-m%02dm".format(ago)
+            val time = now.epochSecond / 300 * 300 - ago * 60
             TileFrame(
-                now.epochSecond / 300 * 300 - ago * 60,
-                "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/$layer/{z}/{x}/{y}.png",
+                time,
+                // These addresses are relative ("5 minutes ago"), so the same one shows new weather later.
+                // The fragment is never sent, but keeps cached tiles from different times apart.
+                "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/$layer/{z}/{x}/{y}.png#$time",
                 12,
             )
         }

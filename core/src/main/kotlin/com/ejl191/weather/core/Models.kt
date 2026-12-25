@@ -1,6 +1,11 @@
 package com.ejl191.weather.core
 
 import kotlinx.serialization.Serializable
+import kotlin.math.asin
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** All values are metric (°C, m/s, hPa, mm, m) and all times are epoch seconds. Convert only for display. */
 @Serializable
@@ -9,7 +14,14 @@ data class Place(
     val region: String = "",
     val latitude: Double,
     val longitude: Double,
-)
+) {
+    fun distanceKm(other: Place): Double {
+        val a = Math.toRadians(latitude)
+        val b = Math.toRadians(other.latitude)
+        val h = sin((b - a) / 2).pow(2) + cos(a) * cos(b) * sin(Math.toRadians(other.longitude - longitude) / 2).pow(2)
+        return 12742 * asin(sqrt(h.coerceAtMost(1.0)))
+    }
+}
 
 @Serializable
 data class Current(

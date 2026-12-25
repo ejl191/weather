@@ -196,23 +196,25 @@ class Nws(private val http: Http, private val at: Endpoints) {
         val grid = "gridpoints/$office/${point["gridX"].text()},${point["gridY"].text()}"
         val periods = optional { http.json(at.nws.at("$grid/forecast")) }["properties"]["periods"].list()
             .mapNotNull { NarrativePeriod(it["name"].text() ?: return@mapNotNull null, it["detailedForecast"].text().orEmpty()) }
-        val station = optional { http.json(at.nws.at("$grid/stations")) }["features"].list().firstOrNull()["properties"]
-        val observation = station["stationIdentifier"].text()?.let { id ->
-            val o = optional { http.json(at.nws.at("stations/$id/observations/latest")) }["properties"]
-            o["timestamp"].epoch()?.let { time ->
-                StationObservation(
-                    stationId = id,
-                    stationName = station["name"].text() ?: id,
-                    time = time,
-                    summary = o["textDescription"].text().orEmpty(),
-                    temperature = o["temperature"]["value"].num(),
-                    dewPoint = o["dewpoint"]["value"].num(),
-                    windSpeed = o["windSpeed"]["value"].num()?.div(3.6), // km/h
-                    pressure = o["barometricPressure"]["value"].num()?.div(100), // Pa
-                )
-            }
-        }
+        // The nearest station often reports blanks, so try a few.
+        val observation = optional { http.json(at.nws.at("$grid/stations")) }["features"].list().take(4)
+            .firstNotNullOfOrNull { observation(it["properties"]) }
         return NwsReport(office, point["radarStation"].text(), periods, observation)
+    }
+
+    private suspend fun observation(station: JsonElement?): StationObservation? {
+        val id = station["stationIdentifier"].text() ?: return null
+        val o = optional { http.json(at.nws.at("stations/$id/observations/latest")) }["properties"]
+        return StationObservation(
+            stationId = id,
+            stationName = station["name"].text() ?: id,
+            time = o["timestamp"].epoch() ?: return null,
+            summary = o["textDescription"].text().orEmpty(),
+            temperature = o["temperature"]["value"].num() ?: return null,
+            dewPoint = o["dewpoint"]["value"].num(),
+            windSpeed = o["windSpeed"]["value"].num()?.div(3.6), // km/h
+            pressure = o["barometricPressure"]["value"].num()?.div(100), // Pa
+        )
     }
 
     private suspend fun optional(block: suspend () -> JsonElement): JsonElement? =

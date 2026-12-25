@@ -31,7 +31,10 @@ class WidgetTest {
         draw("2x2", WidgetConfig(metal = Metal.COPPER), 155f, 170f)
         draw("4x3-days", WidgetConfig(metal = Metal.JADE, outlook = Outlook.DAYS, details = Detail.entries), 340f, 300f)
         draw("empty", WidgetConfig(), 320f, 110f, null)
-        draw("tiny", WidgetConfig(), 60f, 40f)
+        draw("2x1", WidgetConfig(), 110f, 60f)
+        val cold = Fixtures.report.run { copy(forecast = forecast.copy(current = forecast.current.copy(temperature = -40.0))) }
+        draw("2x2-cold", WidgetConfig(metal = Metal.SILVER), 155f, 170f, cold)
+        draw("2x1-cold", WidgetConfig(metal = Metal.SILVER), 110f, 60f, cold)
     }
 
     @Test fun `opacity reaches the background`() {

@@ -44,7 +44,8 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
         refreshJob = viewModelScope.launch {
             val cached = store.saved.value.active?.let(store::report)
             state.value = UiState(report = cached, loading = true)
-            locator.find()?.let { here -> store.update { it.copy(here = here) } }
+            // A chosen town should not wait for the phone to find itself.
+            if (store.saved.value.selected == null) locate() else launch { locate() }
             val place = store.saved.value.active
             if (place == null) {
                 state.value = UiState(needsPlace = true)
@@ -63,6 +64,12 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
                 state.update { it.copy(loading = false, error = "Couldn't reach the forecast service. Check your connection and try again.") }
             }
         }
+    }
+
+    private suspend fun locate() {
+        val here = locator.find() ?: return
+        // Approximate location wanders by a mile or two. Moving that little is not a new place.
+        store.update { s -> if (s.here != null && s.here.distanceKm(here) < 4 && s.here.name == here.name) s else s.copy(here = here) }
     }
 
     fun select(place: Place?) {

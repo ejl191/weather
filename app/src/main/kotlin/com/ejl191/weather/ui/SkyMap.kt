@@ -35,9 +35,11 @@ import kotlin.math.*
 
 /** Downloads map tiles off the main thread. [version] changes whenever a tile arrives. */
 class TileLoader(private val client: OkHttpClient, private val scope: CoroutineScope) {
-    private val memory = LruCache<String, ImageBitmap>(400)
+    private val memory = object : LruCache<String, ImageBitmap>(128 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 / 1024
+    }
     private val pending = mutableSetOf<String>()
-    private val missing = mutableSetOf<String>()
+    private val missing = mutableMapOf<String, Long>()
     private val slots = Semaphore(8)
     var version by mutableIntStateOf(0)
         private set
@@ -45,17 +47,22 @@ class TileLoader(private val client: OkHttpClient, private val scope: CoroutineS
     /** Main thread only. Returns the tile if ready, otherwise starts fetching it. */
     fun get(url: String): ImageBitmap? {
         memory[url]?.let { return it }
-        if (url in missing || !pending.add(url)) return null
+        if (System.currentTimeMillis() - (missing[url] ?: 0) < 30_000 || !pending.add(url)) return null
+        missing -= url
         scope.launch {
-            val image = slots.withPermit { withContext(Dispatchers.IO) { fetch(url) } }
+            var image: ImageBitmap? = null
+            // NASA's servers can disagree for a while about recent frames, so one refusal means little.
+            for (attempt in 0..2) {
+                if (attempt > 0) delay(600L * attempt)
+                image = slots.withPermit { withContext(Dispatchers.IO) { fetch(url) } }
+                if (image != null) break
+            }
             pending -= url
-            if (image == null) missing += url else memory.put(url, image)
+            if (image == null) missing[url] = System.currentTimeMillis() else memory.put(url, image)
             version++
         }
         return null
     }
-
-    fun settled(url: String) = memory[url] != null || url in missing
 
     private fun fetch(url: String): ImageBitmap? = runCatching {
         client.newCall(Request.Builder().url(url).header("User-Agent", "DecoWeather/1.0 (Android)").build()).execute().use { r ->
@@ -137,7 +144,9 @@ fun SkyScreen(place: Place, radar: Radar, catalog: SatelliteCatalog, client: OkH
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            TileMap(place, listOfNotNull(skyFrame?.let { it to 1f }, radarFrame?.let { it to 0.75f }), tiles, Modifier.fillMaxSize())
+            TileMap(place, listOfNotNull(skyFrame?.let { it to 1f }, radarFrame?.let { it to 0.75f }), tiles, Modifier.fillMaxSize(),
+                // Fetch a little ahead so playback doesn't flash empty frames.
+                upcoming = if (!playing) emptyList() else (1..3).mapNotNull { timeline.getOrNull((index + it) % timeline.size) })
         }
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             val status = listOfNotNull(
@@ -173,7 +182,7 @@ private fun stamp(time: Long, daily: Boolean): String {
 }
 
 @Composable
-private fun TileMap(place: Place, layers: List<Pair<TileFrame, Float>>, tiles: TileLoader, modifier: Modifier) {
+private fun TileMap(place: Place, layers: List<Pair<TileFrame, Float>>, tiles: TileLoader, modifier: Modifier, upcoming: List<TileFrame>) {
     val home = remember(place) { project(place.latitude, place.longitude) }
     var x by remember(place) { mutableDoubleStateOf(home.first) }
     var y by remember(place) { mutableDoubleStateOf(home.second) }
@@ -198,8 +207,10 @@ private fun TileMap(place: Place, layers: List<Pair<TileFrame, Float>>, tiles: T
     ) {
         tiles.version // Redraw as tiles arrive.
         val world = 256.dp.toPx() * 2.0.pow(zoom.toDouble())
-        layers.forEach { (frame, alpha) -> drawTiles(frame, tiles, x, y, zoom, world, alpha, null) }
-        Outlines.forEach { drawTiles(it, tiles, x, y, zoom, world, 0.7f, ColorFilter.tint(Deco.Brass)) }
+        val sharp = zoom + 0.6f // Phone screens are dense, so use the next level of detail sooner.
+        layers.forEach { (frame, alpha) -> drawTiles(frame, tiles, x, y, sharp, world, alpha, null) }
+        upcoming.forEach { drawTiles(it, tiles, x, y, sharp, world, 0f, null) }
+        Outlines.forEach { drawTiles(it, tiles, x, y, sharp, world, 0.7f, ColorFilter.tint(Deco.Brass)) }
         drawTiles(Labels, tiles, x, y, zoom, world, 1f, null)
         var offset = home.first - x
         if (offset > 0.5) offset -= 1.0 else if (offset < -0.5) offset += 1.0
@@ -220,6 +231,7 @@ private fun DrawScope.drawTiles(frame: TileFrame, tiles: TileLoader, x: Double, 
         if (ty !in 0 until count) continue
         for (tx in floor(-originX / side).toInt()..floor((size.width - originX) / side).toInt()) {
             val image = tiles.get(frame.url(z, tx.mod(count), ty)) ?: continue
+            if (alpha == 0f) continue
             val left = (originX + tx * side).roundToInt()
             val top = (originY + ty * side).roundToInt()
             drawImage(

@@ -31,7 +31,7 @@ class ScreensTest {
         show()
         rule.onNodeWithText("New York").assertIsDisplayed()
         shot("today")
-        rule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("New York"))).performScrollToNode(hasText("Conditions"))
+        rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("Conditions"))
         shot("today-lower")
     }
 
@@ -59,6 +59,23 @@ class ScreensTest {
         show(UiState(needsPlace = true), Saved())
         rule.onNodeWithText("Search places").assertIsDisplayed()
         shot("first-run")
+    }
+
+    /** Real network. Run with LIVE_SHOTS=1 to look at the map itself. */
+    @Test fun `live sky`() {
+        org.junit.Assume.assumeTrue(System.getenv("LIVE_SHOTS") != null)
+        val client = okhttp3.OkHttpClient()
+        val repo = WeatherRepository(Http(client))
+        rule.setContent { DecoTheme { HomeScreen(UiState(Fixtures.report), saved, SearchState(), actions) { SkyScreen(it, repo.radar, repo.satellites, client) } } }
+        rule.onNodeWithText("Sky").performClick()
+        // Tiles are requested while drawing, and nothing draws here until a capture is taken.
+        repeat(8) {
+            Thread.sleep(1500)
+            rule.waitForIdle()
+            shot("sky")
+        }
+        rule.onNodeWithText("Satellite ", substring = true).assertIsDisplayed()
+        shot("sky")
     }
 
     @Test fun customizer() {

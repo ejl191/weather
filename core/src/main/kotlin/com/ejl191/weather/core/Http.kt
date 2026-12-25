@@ -1,5 +1,6 @@
 package com.ejl191.weather.core
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -26,8 +27,22 @@ class Http(
         .connectTimeout(10, TimeUnit.SECONDS)
         .callTimeout(25, TimeUnit.SECONDS)
         .build(),
+    /** Waits before each retry of a busy server, in milliseconds. */
+    private val retryDelays: List<Long> = listOf(1_000, 3_000),
 ) {
     suspend fun text(url: HttpUrl): String {
+        for (wait in retryDelays) {
+            try {
+                return fetch(url)
+            } catch (e: HttpException) {
+                if (e.code !in BUSY) throw e
+            }
+            delay(wait)
+        }
+        return fetch(url)
+    }
+
+    private suspend fun fetch(url: HttpUrl): String {
         // NWS rejects requests without a User-Agent. This one identifies the app, never the person.
         val request = Request.Builder().url(url)
             .header("User-Agent", "DecoWeather/1.0 (Android)")
@@ -61,6 +76,10 @@ class Http(
         // The parser accepts bare words, so an HTML error page can come back as a "string".
         if (parsed is JsonPrimitive) throw IOException("${url.host} returned unreadable data")
         return parsed
+    }
+
+    private companion object {
+        val BUSY = setOf(429, 502, 503, 504)
     }
 }
 

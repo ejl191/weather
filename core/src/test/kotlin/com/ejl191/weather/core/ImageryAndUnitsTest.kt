@@ -37,6 +37,13 @@ class ImageryAndUnitsTest {
         assertEquals(11, f.size)
         assertTrue(f.first().template.contains("-m50m/"))
         assertTrue(f.last().template.contains("nexrad-n0q-900913/"))
+        assertNotEquals(f.last().template, Radar.nexrad(now.plusSeconds(300)).last().template)
+    }
+
+    @Test fun distance() {
+        val nyc = Place("", latitude = 40.7128, longitude = -74.006)
+        assertEquals(1758.0, nyc.distanceKm(Place("", latitude = 25.7617, longitude = -80.1918)), 5.0)
+        assertEquals(0.0, nyc.distanceKm(nyc), 0.0)
     }
 
     @Test fun units() {
