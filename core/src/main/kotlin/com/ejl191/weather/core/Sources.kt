@@ -52,6 +52,8 @@ class OpenMeteo(private val http: Http, private val at: Endpoints) {
                     "wind_direction_10m,wind_gusts_10m",
                 "hourly" to "temperature_2m,apparent_temperature,precipitation_probability,precipitation,snowfall," +
                     "weather_code,is_day,wind_speed_10m,uv_index",
+                "minutely_15" to "precipitation,snowfall,weather_code",
+                "forecast_minutely_15" to "49",
                 "daily" to "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max," +
                     "precipitation_sum,precipitation_probability_max,snowfall_sum,wind_speed_10m_max",
                 "timezone" to "auto",
@@ -165,6 +167,16 @@ class OpenMeteo(private val http: Http, private val at: Endpoints) {
             ),
             hours = hours,
             days = days.map { it.totalled(hours) },
+            quarters = j["minutely_15"].let { q ->
+                val rain = column(q, "precipitation")
+                val snow = column(q, "snowfall")
+                val code = column(q, "weather_code")
+                q["time"].list().mapIndexedNotNull { i, t ->
+                    // Stamped at the end of each quarter hour, like the hourly totals.
+                    val start = (t.num()?.toLong() ?: return@mapIndexedNotNull null) - 900
+                    Quarter(start, rain(i) ?: return@mapIndexedNotNull null, snow(i) ?: 0.0, code(i)?.toInt() ?: -1)
+                }
+            },
         )
     }
 
@@ -184,6 +196,10 @@ class Nws(private val http: Http, private val at: Endpoints) {
             ?: throw IOException("NWS returned no alert list")
         return features.mapNotNull { f ->
             val p = f["properties"]
+            // Tests, and notices that an alert was cancelled or replaced, stay in this list for a while.
+            if ((p["status"].text() ?: "Actual") != "Actual" || p["messageType"].text() == "Cancel" || p["urgency"].text() == "Past") {
+                return@mapNotNull null
+            }
             Alert(
                 id = p["id"].text() ?: return@mapNotNull null,
                 event = p["event"].text() ?: return@mapNotNull null,
@@ -195,9 +211,15 @@ class Nws(private val http: Http, private val at: Endpoints) {
                 instruction = p["instruction"].text().orEmpty(),
                 sender = p["senderName"].text().orEmpty(),
                 expires = p["ends"].epoch() ?: p["expires"].epoch(),
+                stormKey = p["parameters"]["VTEC"].list().firstOrNull().text()?.let(::stormKey) ?: p["id"].text()!!,
+                replaces = p["references"].list().mapNotNull { it["identifier"].text() },
             )
         }.sortedBy { SEVERITY.indexOf(it.severity).let { i -> if (i < 0) SEVERITY.size else i } }
     }
+
+    /** "/O.CON.KOKX.FA.A.0012.../" becomes "KOKX.FA.A.0012": office, hazard, level and event number. */
+    private fun stormKey(vtec: String): String? =
+        vtec.split('.').takeIf { it.size >= 7 }?.subList(2, 6)?.joinToString(".")
 
     /** Null outside NWS coverage, which the API signals with a 404. */
     suspend fun report(place: Place): NwsReport? {

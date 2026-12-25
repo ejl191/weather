@@ -3,6 +3,9 @@ package com.ejl191.weather
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ejl191.weather.alerts.AlertNotifier
+import com.ejl191.weather.alerts.AlertWorker
+import com.ejl191.weather.core.AlertLevel
 import com.ejl191.weather.core.Place
 import com.ejl191.weather.core.UnitSystem
 import com.ejl191.weather.core.WeatherReport
@@ -78,12 +81,40 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
         }
         searching.value = SearchState()
         refresh()
+        if (store.saved.value.notices) AlertWorker.now(getApplication())
     }
 
+    /** Opens the place an alert was about, if it is still saved. */
+    fun open(placeKey: String) {
+        val s = store.saved.value
+        val place = s.places.firstOrNull { it.key == placeKey }
+        if (place == null && s.here?.key != placeKey) return
+        if (s.selected == place && state.value.report != null) refresh() else select(place)
+    }
+
+    fun setNotices(on: Boolean) {
+        store.update { it.copy(notices = on, noticesOffered = true) }
+        AlertWorker.sync(getApplication(), on)
+        if (on) AlertWorker.now(getApplication())
+        else {
+            AlertNotifier(getApplication()).clear(store.noticed().map { it.key })
+            store.putNoticed(emptyList())
+        }
+    }
+
+    fun setNoticeLevel(level: AlertLevel) {
+        store.update { it.copy(noticeLevel = level) }
+        AlertWorker.now(getApplication())
+    }
+
+    fun dismissOffer() = store.update { it.copy(noticesOffered = true) }
+
     fun remove(place: Place) {
+        val wasWatched = store.saved.value.notices
         val wasActive = store.saved.value.selected == place
         store.update { it.copy(places = it.places - place, selected = it.selected.takeIf { s -> s != place }) }
         if (wasActive) refresh()
+        if (wasWatched) AlertWorker.now(getApplication()) // Clears notices for the removed place.
     }
 
     fun setUnits(units: UnitSystem) {

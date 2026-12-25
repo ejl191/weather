@@ -2,6 +2,8 @@ package com.ejl191.weather
 
 import android.app.Application
 import androidx.work.Configuration
+import com.ejl191.weather.alerts.AlertWorker
+import com.ejl191.weather.core.Endpoints
 import com.ejl191.weather.core.Http
 import com.ejl191.weather.core.WeatherRepository
 import com.ejl191.weather.widget.RefreshWorker
@@ -28,11 +30,13 @@ class WeatherApp : Application(), Configuration.Provider {
             }
             .build()
     }
-    val repository by lazy { WeatherRepository(Http(client)) }
+    internal var endpoints = Endpoints() // Tests point this at a local server.
+    val repository by lazy { WeatherRepository(Http(client), endpoints) }
     val store by lazy { Store(this) }
 
     override fun onCreate() {
         super.onCreate()
         RefreshWorker.schedule(this)
+        AlertWorker.sync(this, store.saved.value.notices)
     }
 }

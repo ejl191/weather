@@ -65,6 +65,30 @@ class ScreensTest {
         assertEquals("No hourly amounts for this period.", rainSummary(wet.map { it.copy(precipitation = null) }, us, zone))
     }
 
+    @Test fun `rain line and notice offer`() {
+        val start = now.epochSecond / 900 * 900
+        val quarters = List(40) { Quarter(start + it * 900L, if (it in 4..11) 0.6 else 0.0) }
+        val r = Fixtures.report.run { copy(alerts = emptyList(), forecast = forecast.copy(quarters = quarters, current = forecast.current.copy(code = 3))) }
+        var on: Boolean? = null
+        rule.setContent { DecoTheme { HomeScreen(UiState(r), saved, SearchState(), actions, { now }, NoticeActions(turn = { on = it })) {} } }
+        rule.onNodeWithText("Rain starting around 10:45\u00A0PM, ending by 12:45\u00A0AM").assertIsDisplayed()
+        val spell = r.forecast.nextSpell(now)!!
+        assertEquals("More rain from around 10:45\u00A0PM, ending by 12:45\u00A0AM", spell.sentence(r.forecast.zone(), alreadyWet = true))
+        assertEquals("Snow likely past 2:00\u00A0AM", spell.copy(falling = Falling.SNOW, start = null, end = null, dataUntil = java.time.Instant.parse("2026-12-25T07:00:00Z").epochSecond).sentence(java.time.ZoneId.of("America/New_York")))
+        shot("rain-line")
+        rule.onNodeWithText("Turn on").performClick()
+        assertEquals(true, on)
+    }
+
+    @Test fun `notice settings say when Android blocks them`() {
+        val s = saved.copy(notices = true, noticesCheckedAt = now.epochSecond)
+        rule.setContent { DecoTheme { HomeScreen(UiState(Fixtures.report), s, SearchState(), actions, { now }, noticesBlocked = true) {} } }
+        rule.onNodeWithText("Places").performClick()
+        rule.onNodeWithText("Android is blocking", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Watching New York, Miami.", substring = true).assertIsDisplayed()
+        shot("notices")
+    }
+
     @Test fun almanac() {
         show()
         rule.onNodeWithText("Almanac").performClick()

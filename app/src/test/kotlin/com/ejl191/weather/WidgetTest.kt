@@ -37,6 +37,16 @@ class WidgetTest {
         draw("2x1-cold", WidgetConfig(metal = Metal.SILVER), 110f, 60f, cold)
     }
 
+    @Test fun `hourly rain fits every size`() {
+        val rain = WidgetConfig(outlook = Outlook.RAIN)
+        draw("rain-4x2", rain, 320f, 210f)
+        draw("rain-4x3", rain.copy(metal = Metal.SILVER, details = Detail.entries), 340f, 300f)
+        draw("rain-2x3", rain.copy(metal = Metal.JADE), 155f, 260f)
+        val f = Fixtures.report.forecast
+        draw("rain-dry", rain, 320f, 210f, Fixtures.report.copy(forecast = f.copy(hours = f.hours.map { it.copy(precipitation = 0.0) })))
+        draw("rain-old", rain, 320f, 210f, Fixtures.report.copy(forecast = f.copy(hours = f.hours.map { it.copy(precipitation = null) })))
+    }
+
     @Test fun `opacity reaches the background`() {
         fun alpha(o: Float) = draw("opacity", WidgetConfig(opacity = o, frame = false, sunburst = false), 320f, 210f).getPixel(320, 24) ushr 24
         assertEquals(255, alpha(1f))

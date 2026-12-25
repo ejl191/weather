@@ -18,7 +18,7 @@ enum class Detail(val label: String) {
 }
 
 @Serializable
-enum class Outlook(val label: String) { NONE("None"), HOURS("Hours"), DAYS("Days") }
+enum class Outlook(val label: String) { NONE("None"), HOURS("Hours"), DAYS("Days"), RAIN("Hourly rain") }
 
 @Serializable
 data class WidgetConfig(

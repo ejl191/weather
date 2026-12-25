@@ -16,6 +16,9 @@ class WeatherRepository(http: Http = Http(), endpoints: Endpoints = Endpoints())
 
     suspend fun search(query: String): List<Place> = meteo.search(query)
 
+    /** Just the alerts, for background checks. Empty where the US Weather Service has no coverage. */
+    suspend fun alerts(place: Place): List<Alert> = if (mayBeInNwsArea(place)) nws.alerts(place) else emptyList()
+
     /** Throws only if the main forecast fails. Every other source degrades on its own. */
     suspend fun report(place: Place, now: Instant = Instant.now()): WeatherReport = coroutineScope {
         val failures = ConcurrentHashMap<Source, String>()

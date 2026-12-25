@@ -44,10 +44,25 @@ class LiveTest {
             assertEquals(16, f.days.size)
             assertTrue(f.hours.count { it.precipitation != null } > 360)
             assertEquals(null, meteo.marine(denver))
+            println("${f.quarters.size} quarters, next: ${f.nextSpell(Instant.now(), 12)}")
+            assertTrue(f.quarters.size >= 48)
+            assertTrue(f.quarters.first().time <= Instant.now().epochSecond)
         } catch (e: HttpException) {
             assumeTrue("Rate limited", e.code != 429)
             throw e
         }
+    }
+
+    @Test fun `active alerts plan cleanly`() = runBlocking {
+        val places = listOf(denver, anchorage, Place("Tallahassee", latitude = 30.44, longitude = -84.28),
+            Place("New York", latitude = 40.7128, longitude = -74.006), Place("Eureka", latitude = 40.8, longitude = -124.16))
+        val found = places.associateWith { repo.alerts(it) }
+        val now = Instant.now().epochSecond
+        val first = AlertPlanner.plan(found, emptyList(), AlertLevel.ALL, now)
+        first.post.forEach { println("${it.key} ${it.alert.severity} ${it.alert.event}: ${it.places.map { p -> p.name }}") }
+        assertEquals(first.post.size, first.post.map { it.key }.distinct().size)
+        val second = AlertPlanner.plan(found, first.noticed, AlertLevel.ALL, now)
+        assertTrue(second.post.isEmpty() && second.clear.isEmpty())
     }
 
     @Test fun `future radar answers`() = runBlocking {

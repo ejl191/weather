@@ -11,8 +11,10 @@ import android.text.TextUtils
 import androidx.core.content.res.ResourcesCompat
 import com.ejl191.weather.R
 import com.ejl191.weather.core.Condition
+import com.ejl191.weather.core.Precipitation
 import com.ejl191.weather.core.Units
 import com.ejl191.weather.core.WeatherReport
+import com.ejl191.weather.core.upcoming
 import com.ejl191.weather.ui.Glyphs
 import java.time.Instant
 import java.time.ZoneId
@@ -87,16 +89,63 @@ class WidgetRenderer(context: Context) {
         if (showStamp) text(c, stamp, w / 2, bottom, paint(body, 10f, MUTED, Paint.Align.CENTER), right - left)
 
         val showOutlook = config.outlook != Outlook.NONE && floor - 104f >= 58f
-        val detailFloor = if (showOutlook) floor - 62f else floor
         val columns = if (compact) 1 else 2
+        // The rain chart grows into whatever the details leave free.
+        val detailHeight = (config.details.size + columns - 1) / columns * 17f
+        val region = if (config.outlook == Outlook.RAIN) (floor - 110f - detailHeight).coerceIn(52f, 120f) else 52f
+        val detailFloor = if (showOutlook) floor - region - 10f else floor
         val rows = ((detailFloor - 100f) / 17f).toInt().coerceAtLeast(0)
         val lines = config.details.mapNotNull { detail(it, report, units, zone) }.take(rows * columns)
         val columnWidth = (right - left) / columns
         lines.forEachIndexed { i, line ->
             text(c, line, left + (i % columns) * columnWidth, 115f + (i / columns) * 17f, paint(body, 12f, MUTED), columnWidth - 6f)
         }
-        if (showOutlook) outlook(c, report, config, units, zone, now, left, right, floor)
+        if (showOutlook && config.outlook == Outlook.RAIN) rain(c, report, config, units, zone, now, left, right, floor, region)
+        else if (showOutlook) outlook(c, report, config, units, zone, now, left, right, floor)
         return bitmap
+    }
+
+    private fun rain(c: Canvas, r: WeatherReport, config: WidgetConfig, units: Units, zone: ZoneId, now: Instant, left: Float, right: Float, floor: Float, region: Float) {
+        val metal = config.metal.color
+        val top = floor - region
+        c.drawLine(left, top - 6f, right, top - 6f, Glyphs.stroke(metal, 0.6f).apply { alpha = 130 })
+        val hours = r.forecast.upcoming(now, ((right - left) / 9f).toInt().coerceIn(12, 24))
+        val p = Precipitation.over(hours)
+        val title = when {
+            !p.hasData -> "Hourly rain not loaded yet"
+            p.peak == null -> "Dry for the next ${hours.size} hours"
+            else -> "${units.amount(p.total)} over the next ${hours.size} hours" + if (p.snowCm >= 0.1) ", ${units.snow(p.snowCm)} snow" else ""
+        }
+        number(c, title, left, top + 8f, paint(body, 11f, IVORY), right - left)
+        if (p.peak == null) return
+        val base = floor - 16f
+        val height = base - top - 14f
+        val most = maxOf(p.peak!!.precipitation!!, 2.54) // Keeps a drizzle looking like one.
+        val slot = (right - left) / hours.size
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = metal }
+        c.drawLine(left, base, right, base, Glyphs.stroke(metal, 0.6f).apply { alpha = 130 })
+        var labelEnd = -1f
+        hours.forEachIndexed { i, h ->
+            val x = left + slot * i
+            val amount = h.precipitation ?: 0.0
+            if (amount > 0) {
+                val y = base - (amount / most * height).toFloat().coerceAtLeast(1.5f)
+                val round = minOf(2f, (base - y) / 2)
+                c.drawPath(
+                    android.graphics.Path().apply {
+                        addRoundRect(RectF(x + 1f, y, x + slot - 1f, base), floatArrayOf(round, round, round, round, 0f, 0f, 0f, 0f), android.graphics.Path.Direction.CW)
+                    },
+                    fill,
+                )
+            }
+            val local = Instant.ofEpochSecond(h.time).atZone(zone)
+            val ink = paint(body, 10f, MUTED)
+            val label = HOUR.format(local)
+            if (local.hour % 6 == 0 && x > labelEnd && x + ink.measureText(label) <= right) {
+                c.drawText(label, x, floor - 4f, ink)
+                labelEnd = x + ink.measureText(label) + 6f
+            }
+        }
     }
 
     private fun outlook(c: Canvas, r: WeatherReport, config: WidgetConfig, units: Units, zone: ZoneId, now: Instant, left: Float, right: Float, floor: Float) {

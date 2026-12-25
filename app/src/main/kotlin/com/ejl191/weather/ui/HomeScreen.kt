@@ -52,12 +52,21 @@ internal fun Long.format(pattern: String, zone: ZoneId): String =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(ui: UiState, saved: Saved, search: SearchState, actions: HomeActions, clock: () -> Instant = Instant::now, sky: @Composable (Place) -> Unit) {
+fun HomeScreen(ui: UiState, saved: Saved, search: SearchState, actions: HomeActions, clock: () -> Instant = Instant::now,
+    notices: NoticeActions = NoticeActions(), noticesBlocked: Boolean = false, opened: Int = 0, sky: @Composable (Place) -> Unit,
+) {
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     BackHandler(tab != Tab.TODAY) { tab = Tab.TODAY }
     var openDay by rememberSaveable(ui.report?.place?.latitude, ui.report?.place?.longitude) { mutableStateOf<Int?>(null) }
     BackHandler(tab == Tab.TODAY && openDay != null) { openDay = null }
     val todayScroll = rememberLazyListState()
+    LaunchedEffect(opened) {
+        if (opened > 0) {
+            tab = Tab.TODAY
+            openDay = null
+            todayScroll.scrollToItem(0)
+        }
+    }
     val units = remember(saved.units) { Units(saved.units) }
     Scaffold(
         containerColor = Deco.Midnight,
@@ -70,13 +79,16 @@ fun HomeScreen(ui: UiState, saved: Saved, search: SearchState, actions: HomeActi
         Box(Modifier.padding(padding).fillMaxSize()) {
             val report = ui.report
             when {
-                tab == Tab.PLACES -> Places(saved, search, actions) { tab = Tab.TODAY }
+                tab == Tab.PLACES -> Places(saved, search, actions, notices, noticesBlocked) { tab = Tab.TODAY }
                 tab == Tab.SKY && saved.active != null -> sky(saved.active!!)
                 report != null -> PullToRefreshBox(ui.loading, actions.refresh, Modifier.fillMaxSize()) {
                     val day = openDay?.takeIf { it in report.forecast.days.indices }
                     if (tab == Tab.ALMANAC) Almanac(report, units)
                     else if (day != null) key(day) { DayScreen(report, day, units, clock(), { openDay = it }) { openDay = null } }
-                    else Today(report, units, ui.error, clock(), todayScroll) { openDay = it }
+                    else {
+                        val offer = notices.takeIf { !saved.notices && !saved.noticesOffered && WeatherRepository.mayBeInNwsArea(report.place) }
+                        Today(report, units, ui.error, clock(), todayScroll, offer) { openDay = it }
+                    }
                 }
                 ui.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 else -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -96,18 +108,19 @@ fun HomeScreen(ui: UiState, saved: Saved, search: SearchState, actions: HomeActi
 }
 
 @Composable
-private fun Today(r: WeatherReport, u: Units, error: String?, now: Instant, scroll: LazyListState, onDay: (Int) -> Unit) {
+private fun Today(r: WeatherReport, u: Units, error: String?, now: Instant, scroll: LazyListState, offer: NoticeActions?, onDay: (Int) -> Unit) {
     val zone = remember(r) { runCatching { ZoneId.of(r.forecast.timeZone) }.getOrDefault(ZoneId.systemDefault()) }
     val f = r.forecast
     val next = f.upcoming(now, 24)
     LazyColumn(Modifier.fillMaxSize(), scroll, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { Hero(r, u) }
+        item { Hero(r, u, now) }
         val age = (now.epochSecond - r.fetchedAt) / 60
         if (error != null) item { Text("$error Showing the report from $age minutes ago.", color = Deco.Warning, style = MaterialTheme.typography.bodyMedium) }
         if (Source.ALERTS in r.failures) item {
             Text("Weather alerts could not be checked. See weather.gov for active warnings.", color = Deco.Warning, style = MaterialTheme.typography.bodyMedium)
         }
         items(r.alerts.filter { (it.expires ?: Long.MAX_VALUE) > now.epochSecond }, key = { it.id }) { AlertPanel(it, zone) }
+        if (offer != null) item { NoticeOffer(offer) }
         item {
             Panel("Next 24 Hours") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -158,7 +171,7 @@ private fun Today(r: WeatherReport, u: Units, error: String?, now: Instant, scro
 }
 
 @Composable
-private fun Hero(r: WeatherReport, u: Units) = Box(Modifier.fillMaxWidth()) {
+private fun Hero(r: WeatherReport, u: Units, now: Instant) = Box(Modifier.fillMaxWidth()) {
     Canvas(Modifier.matchParentSize()) {
         drawIntoCanvas {
             Glyphs.sunburst(it.nativeCanvas, center.x, size.height, 70.dp.toPx(), size.height * 1.05f, 36, Glyphs.stroke(Deco.Brass.toArgb(), 1.dp.toPx()).apply { alpha = 40 })
@@ -179,6 +192,9 @@ private fun Hero(r: WeatherReport, u: Units) = Box(Modifier.fillMaxWidth()) {
             ).joinToString("   "),
             Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, color = Deco.Muted,
         )
+        r.forecast.nextSpell(now)?.let {
+            Text(it.sentence(r.forecast.zone(), alreadyWet = c.code >= 51), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyLarge, color = Deco.Brass, textAlign = TextAlign.Center)
+        }
     }
 }
 
@@ -324,7 +340,7 @@ private fun Almanac(r: WeatherReport, u: Units) {
 }
 
 @Composable
-private fun Places(saved: Saved, search: SearchState, actions: HomeActions, onPicked: () -> Unit) {
+private fun Places(saved: Saved, search: SearchState, actions: HomeActions, notices: NoticeActions, blocked: Boolean, onPicked: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item {
@@ -341,8 +357,9 @@ private fun Places(saved: Saved, search: SearchState, actions: HomeActions, onPi
             items(saved.places) { p ->
                 PlaceRow(p.name, p.region, saved.selected == p, onRemove = { actions.remove(p) }) { actions.select(p); onPicked() }
             }
+            item { NoticePanel(saved, blocked, notices, Modifier.padding(top = 20.dp)) }
             item {
-                Panel("Units", Modifier.padding(top = 20.dp)) {
+                Panel("Units", Modifier.padding(top = 12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(saved.units == UnitSystem.US, { actions.setUnits(UnitSystem.US) }, { Text("°F, mph, in") })
                         FilterChip(saved.units == UnitSystem.METRIC, { actions.setUnits(UnitSystem.METRIC) }, { Text("°C, km/h, mm") })

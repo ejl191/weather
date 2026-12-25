@@ -1,21 +1,18 @@
 # Roadmap
 
-Ideas for future versions, in suggested order. Nothing here is started.
+Ideas for future versions, in suggested order. Checked items are built.
 
 ## Before new features
 
-- [ ] Try the app on a real phone. Location, map gestures and playback, the precipitation chart, and background widget updates have only been tested without a device.
+- [ ] Try the app on a real phone. Location, map gestures and playback, the precipitation chart, background widget updates and background alert checks have only been tested without a device.
 
 ## Most useful
 
-1. [ ] **Severe weather notifications.** Notify about new National Weather Service alerts for saved places, with a choice of how serious they must be.
+1. [x] **Severe weather notifications.** Notify about new National Weather Service alerts for saved places, with a choice of how serious they must be.
    - Android can delay background checks by 30 minutes or more, so this adds to the phone's built-in emergency alerts and does not replace them. Say so in the app.
-   - `RefreshWorker` currently does nothing unless a widget is placed.
-2. [ ] **Rain starting soon.** A line on Today such as "Rain starting around 4:15, ending by 6."
+2. [x] **Rain starting soon.** A line on Today such as "Rain starting around 4:15, ending by 6."
    - Open-Meteo has 15-minute data, most precise in North America and Central Europe.
-3. [ ] **Rain on the widget.** The hourly precipitation chart as a widget option.
-
-These three fit together as one version: they all help you notice weather without looking for it.
+3. [x] **Rain on the widget.** The hourly precipitation chart as a widget option.
 
 ## Good additions
 

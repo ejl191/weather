@@ -96,6 +96,25 @@ class WeatherRepositoryTest {
         assertEquals(1, seen.count { it.path!!.startsWith("/v1/air-quality") })
     }
 
+    @Test fun `tests and finished alerts are dropped, updates keep one key`() = runBlocking {
+        fun f(id: String, extra: String) = """{"properties":{"id":"$id","event":"Flood Watch","severity":"Severe",$extra}}"""
+        val vtec = """"parameters":{"VTEC":["/O.CON.KOKX.FA.A.0012.000000T0000Z-261225T1200Z/"]}"""
+        ok("/alerts/active", """{"features":[
+            ${f("t", """"status":"Test"""")}, ${f("p", """"status":"Actual","urgency":"Past"""")}, ${f("c", """"messageType":"Cancel"""")},
+            ${f("a", """"status":"Actual","references":[{"identifier":"z"}],$vtec""")}, ${f("b", """"status":"Actual"""")}]}""")
+        val alerts = repo.alerts(nyc)
+        assertEquals(listOf("a", "b"), alerts.map { it.id })
+        assertEquals(listOf("KOKX.FA.A.0012", "b"), alerts.map { it.stormKey })
+        assertEquals(listOf("z"), alerts[0].replaces)
+        assertEquals(emptyList<Alert>(), repo.alerts(paris))
+    }
+
+    @Test fun `quarter hours start fifteen minutes before their stamp`() = runBlocking {
+        ok("/v1/forecast", """{"timezone":"UTC","current":{"time":0,"temperature_2m":1},
+            "minutely_15":{"time":[900,1800],"precipitation":[0.4,null],"snowfall":[0.1,0],"weather_code":[61,61]}}""")
+        assertEquals(listOf(Quarter(0, 0.4, 0.1, 61)), repo.report(paris).forecast.quarters)
+    }
+
     @Test fun `malformed alerts are a failure, not an all clear`() = runBlocking {
         ok("/alerts/active", """{"title":"Unexpected Problem"}""")
         assertEquals(setOf(Source.ALERTS), repo.report(nyc).failures.keys)

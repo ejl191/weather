@@ -15,6 +15,9 @@ data class Place(
     val latitude: Double,
     val longitude: Double,
 ) {
+    /** Stable name for storage, good to about 100 meters. */
+    val key: String get() = String.format(java.util.Locale.US, "%.3f,%.3f", latitude, longitude)
+
     fun distanceKm(other: Place): Double {
         val a = Math.toRadians(latitude)
         val b = Math.toRadians(other.latitude)
@@ -71,6 +74,15 @@ data class Day(
     val uvMax: Double? = null,
 )
 
+/** Fifteen minutes beginning at [time]. */
+@Serializable
+data class Quarter(
+    val time: Long,
+    val precipitation: Double,
+    val snowfallCm: Double = 0.0,
+    val code: Int = -1,
+)
+
 @Serializable
 data class Forecast(
     val timeZone: String,
@@ -78,6 +90,7 @@ data class Forecast(
     val current: Current,
     val hours: List<Hour>,
     val days: List<Day>,
+    val quarters: List<Quarter> = emptyList(),
 )
 
 @Serializable
@@ -111,6 +124,10 @@ data class Alert(
     val instruction: String = "",
     val sender: String = "",
     val expires: Long? = null,
+    /** The same storm keeps this through every update, so it can be recognized. */
+    val stormKey: String = id,
+    /** Ids of earlier messages this one updates. */
+    val replaces: List<String> = emptyList(),
 )
 
 @Serializable

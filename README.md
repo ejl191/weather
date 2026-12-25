@@ -6,10 +6,10 @@ An art deco weather app for Android with live satellite and radar maps and a cus
 
 | Tab | Contents |
 | --- | --- |
-| Today | Current conditions, active alerts, next 24 hours, hourly precipitation amounts, 16 days. Tap a day for its hours |
+| Today | Current conditions, when rain or snow starts and stops, active alerts, next 24 hours, hourly precipitation amounts, 16 days. Tap a day for its hours |
 | Sky | Animated satellite and radar map, continuing into forecast radar in the contiguous US |
 | Almanac | Air quality, nearest station, forecaster's text, waves, space weather, earthquakes |
-| Places | Search, saved places, units |
+| Places | Search, saved places, severe weather notices, units |
 
 ## Sources
 
@@ -28,9 +28,13 @@ Open-Meteo and RainViewer are free for personal, non-commercial use. Check their
 
 If a source fails, the rest of the report still loads and the app says what is missing.
 
+## Severe weather notices
+
+Off until you turn them on, on Today or under Places. The app then checks US National Weather Service alerts for every saved US place about every 15 minutes and notifies you when one is issued, gets more severe or reaches another of your places. Routine updates are silent. Android can delay checks by 30 minutes or more, so this adds to the phone's emergency alerts and does not replace them. "Where I am" means the last location found while the app was open.
+
 ## Widget
 
-Long-press the home screen, choose Widgets, then Deco Weather. You can set the place, details, hourly or daily outlook, metal, background opacity, sunburst, frame and alerts. It resizes from one row upward and refreshes about every 30 minutes, as Android allows. A widget set to "Where I am" uses the last location found while the app was open.
+Long-press the home screen, choose Widgets, then Deco Weather. You can set the place, details, hourly or daily outlook or hourly rain chart, metal, background opacity, sunburst, frame and alerts. It resizes from one row upward and refreshes about every 30 minutes, as Android allows. A widget set to "Where I am" uses the last location found while the app was open.
 
 ## Build
 

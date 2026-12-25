@@ -1,9 +1,12 @@
 package com.ejl191.weather
 
 import android.content.Context
+import com.ejl191.weather.core.AlertLevel
+import com.ejl191.weather.core.Noticed
 import com.ejl191.weather.core.Place
 import com.ejl191.weather.core.UnitSystem
 import com.ejl191.weather.core.WeatherReport
+import com.ejl191.weather.core.WeatherRepository
 import com.ejl191.weather.widget.WidgetConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,7 +21,17 @@ data class Saved(
     val places: List<Place> = emptyList(),
     /** Null follows the phone. */
     val selected: Place? = null,
+    /** Notify about weather alerts. */
+    val notices: Boolean = false,
+    val noticeLevel: AlertLevel = AlertLevel.SEVERE,
+    /** The offer to turn notices on has been answered. */
+    val noticesOffered: Boolean = false,
+    /** When every watched place was last checked successfully. */
+    val noticesCheckedAt: Long? = null,
 ) {
+    /** Places that weather alerts exist for. */
+    val watched: List<Place>
+        get() = (listOfNotNull(here) + places).distinctBy { it.key }.filter(WeatherRepository::mayBeInNwsArea)
     val active: Place? get() = selected ?: here
 }
 
@@ -47,6 +60,9 @@ class Store(context: Context) {
         }.apply()
     }
 
+    fun noticed(): List<Noticed> = read("noticed") ?: emptyList()
+    fun putNoticed(all: List<Noticed>) = write("noticed", all)
+
     fun widget(id: Int): WidgetConfig = read("widget:$id") ?: WidgetConfig()
     fun putWidget(id: Int, config: WidgetConfig) = write("widget:$id", config)
     fun removeWidget(id: Int) = prefs.edit().remove("widget:$id").apply()
@@ -57,5 +73,5 @@ class Store(context: Context) {
     private inline fun <reified T> write(key: String, value: T) =
         prefs.edit().putString(key, json.encodeToString(value)).apply()
 
-    private fun key(p: Place) = "%.3f,%.3f".format(java.util.Locale.US, p.latitude, p.longitude)
+    private fun key(p: Place) = p.key
 }
