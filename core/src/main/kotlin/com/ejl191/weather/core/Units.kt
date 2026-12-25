@@ -8,6 +8,8 @@ class Units(private val system: UnitSystem) {
     private val us get() = system == UnitSystem.US
 
     fun temperature(c: Double): String = "${(if (us) c * 9 / 5 + 32 else c).roundToInt()}°"
+    /** A difference between two temperatures. */
+    fun degrees(c: Double): String = "${(if (us) c * 9 / 5 else c).roundToInt()}°"
     fun speed(ms: Double): String =
         if (us) "${(ms * 2.236936).roundToInt()} mph" else "${(ms * 3.6).roundToInt()} km/h"
     fun pressure(hPa: Double): String =
@@ -25,6 +27,10 @@ class Units(private val system: UnitSystem) {
     fun distance(m: Double): String =
         if (us) "${fixed(m / 1609.344, 1)} mi" else "${fixed(m / 1000, 1)} km"
     fun height(m: Double): String = if (us) "${fixed(m * 3.28084, 1)} ft" else "${fixed(m, 1)} m"
+
+    /** "0.25 to 2.40 in", or one value when both read the same. */
+    fun range(from: Double, to: Double, format: (Double) -> String): String =
+        if (format(from) == format(to)) format(to) else "${format(from).substringBefore(' ').let { if (it == "0.0") "0" else it }} to ${format(to)}"
 
     private fun fixed(v: Double, digits: Int) = String.format(java.util.Locale.US, "%.${digits}f", v)
 

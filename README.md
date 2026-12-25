@@ -6,7 +6,7 @@ An art deco weather app for Android with live satellite and radar maps and a cus
 
 | Tab | Contents |
 | --- | --- |
-| Today | Current conditions, when rain or snow starts and stops, active alerts, next 24 hours, hourly precipitation amounts, 16 days. Tap a day for its hours |
+| Today | Current conditions, when rain or snow starts and stops, active alerts, next 24 hours, hourly precipitation amounts, 16 days with how well weather models agree. Tap a day for its hours and what each model says |
 | Sky | Animated satellite and radar map, continuing into forecast radar in the contiguous US |
 | Almanac | Air quality, nearest station, forecaster's text, waves, space weather, earthquakes |
 | Places | Search, saved places, severe weather notices, units |
@@ -25,6 +25,8 @@ An art deco weather app for Android with live satellite and radar maps and a cus
 | Earthquakes | USGS | Within 300 km |
 
 Open-Meteo and RainViewer are free for personal, non-commercial use. Check their terms before distributing the app.
+
+The model comparison covers seven global models: GFS (US), ECMWF (Europe), ICON (Germany), GEM (Canada), UK Met Office, Météo-France and JMA (Japan), all through Open-Meteo. They reach different distances: all seven for about four days, two after day 10, and one or none at day 16, where the app has nothing to compare. Agreement is judged on the middle half of the models, so one stray model cannot decide it.
 
 If a source fails, the rest of the report still loads and the app says what is missing.
 

@@ -46,6 +46,10 @@ class LiveTest {
             assertEquals(null, meteo.marine(denver))
             println("${f.quarters.size} quarters, next: ${f.nextSpell(Instant.now(), 12)}")
             assertTrue(f.quarters.size >= 48)
+            val models = meteo.models(tokyo)
+            println(models.groupBy { it.model }.mapValues { it.value.size })
+            assertEquals(7, models.map { it.model }.distinct().size)
+            assertTrue(models.any { it.time == f.days[1].time })
             assertTrue(f.quarters.first().time <= Instant.now().epochSecond)
         } catch (e: HttpException) {
             assumeTrue("Rate limited", e.code != 429)

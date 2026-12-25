@@ -8,6 +8,7 @@ import com.ejl191.weather.ui.*
 import com.ejl191.weather.widget.*
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,6 +55,34 @@ class ScreensTest {
         rule.onNodeWithText("Saturday").assertIsDisplayed()
         rule.onNodeWithText("Back").performClick()
         rule.onNodeWithText("The Days Ahead").assertIsDisplayed()
+    }
+
+    @Test fun `a day says how well models agree`() {
+        show()
+        rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("The Days Ahead"))
+        rule.onNodeWithText("Mon").performClick()
+        val day = rule.onAllNodes(hasScrollToIndexAction()).onFirst()
+        day.performScrollToNode(hasText("How Sure Is This?"))
+        rule.onNodeWithText("Models disagree").assertExists()
+        rule.onNodeWithText("All 7 models expect rain, but the amounts are far apart.", substring = true).assertExists()
+        day.performTouchInput { swipeUp(startY = bottom - 20f, endY = bottom - 900f, durationMillis = 1500) }
+        shot("confidence")
+        rule.onNodeWithText("See each model").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("ECMWF, Europe, high 53°", substring = true).assertExists()
+        day.performTouchInput { swipeUp(startY = bottom - 20f, endY = bottom - 500f, durationMillis = 1500) }
+        shot("confidence-models")
+    }
+
+    @Test fun `snow days and distant days are explained`() {
+        val r = Fixtures.report
+        val day = r.forecast.days[9]
+        val snowy = List(5) { ModelDay(day.time, "Model $it", it - 2.0, it - 8.0, it * 3.0, it * 2.1) }
+        val c = r.copy(models = snowy).confidence(day)!!
+        assertEquals("4 of 5 models expect rain or snow.", c.explain(Units(UnitSystem.US)).substringBefore(" Temp"))
+        rule.setContent { DecoTheme { androidx.compose.foundation.layout.Column { ConfidencePanel(c, day.copy(high = 1.0, low = -5.0, precipitation = 5.0, snowfallCm = 3.0), Units(UnitSystem.US)) } } }
+        shot("confidence-snow")
+        val two = r.copy(models = snowy.takeLast(2)).confidence(day)!!
+        assertTrue(two.explain(Units(UnitSystem.METRIC)).let { it.startsWith("Both models expect rain or snow") && it.endsWith("rough guide.") })
     }
 
     @Test fun `snow is named and dry spells say so`() {

@@ -24,13 +24,15 @@ class WeatherRepositoryTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 seen += request
-                return routes[request.requestUrl!!.encodedPath] ?: MockResponse().setResponseCode(404)
+                val models = request.requestUrl!!.queryParameter("models") != null
+                return routes[(if (models) "models:" else "") + request.requestUrl!!.encodedPath] ?: MockResponse().setResponseCode(404)
             }
         }
         server.start()
         val u = server.url("/")
         repo = WeatherRepository(Http(retryDelays = listOf(1, 1)), Endpoints(u, u, u, u, u, u, u, u, u, u))
         ok("/v1/forecast", FORECAST)
+        ok("models:/v1/forecast", MODELS)
         ok("/v1/air-quality", """{"current":{"us_aqi":42,"pm2_5":8.1}}""")
         ok("/v1/marine", """{"current":{"wave_height":null}}""")
         ok("/products/noaa-planetary-k-index.json", """[["time_tag","Kp"],["2026-12-25 00:00:00","4.33"]]""")
@@ -84,7 +86,7 @@ class WeatherRepositoryTest {
         val normal = server.dispatcher
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse =
-                if (request.requestUrl!!.encodedPath == "/v1/forecast") {
+                if (request.requestUrl!!.encodedPath == "/v1/forecast" && request.requestUrl!!.queryParameter("models") == null) {
                     if (++calls < 3) MockResponse().setResponseCode(429) else body
                 } else normal.dispatch(request)
         }
@@ -113,6 +115,18 @@ class WeatherRepositoryTest {
         ok("/v1/forecast", """{"timezone":"UTC","current":{"time":0,"temperature_2m":1},
             "minutely_15":{"time":[900,1800],"precipitation":[0.4,null],"snowfall":[0.1,0],"weather_code":[61,61]}}""")
         assertEquals(listOf(Quarter(0, 0.4, 0.1, 61)), repo.report(paris).forecast.quarters)
+    }
+
+    @Test fun `models are kept apart, and half-covered days dropped`() = runBlocking {
+        val r = repo.report(paris)
+        assertEquals(
+            listOf(ModelDay(0, "GFS, United States", 5.0, 1.0, 2.0, 0.5), ModelDay(86400, "GFS, United States", 6.0, 2.0, 0.0), ModelDay(0, "ECMWF, Europe", 7.0, 3.0, 4.0)),
+            r.models,
+        )
+        ok("models:/v1/forecast", "{}")
+        val without = repo.report(paris)
+        assertEquals(setOf(Source.MODELS), without.failures.keys)
+        assertTrue(without.models.isEmpty())
     }
 
     @Test fun `malformed alerts are a failure, not an all clear`() = runBlocking {
@@ -172,3 +186,7 @@ class WeatherRepositoryTest {
             "daily":{"time":[0],"temperature_2m_max":[2],"temperature_2m_min":[-4],"weather_code":[73],"sunrise":[0],"sunset":[0]}}"""
     }
 }
+
+private const val MODELS = """{"daily":{"time":[0,86400],
+    "temperature_2m_max_gfs_seamless":[5,6],"temperature_2m_min_gfs_seamless":[1,2],"precipitation_sum_gfs_seamless":[2,0],"snowfall_sum_gfs_seamless":[0.5,0],
+    "temperature_2m_max_ecmwf_ifs025":[7,null],"temperature_2m_min_ecmwf_ifs025":[3,null],"precipitation_sum_ecmwf_ifs025":[4,6.6],"snowfall_sum_ecmwf_ifs025":[null,null]}}"""

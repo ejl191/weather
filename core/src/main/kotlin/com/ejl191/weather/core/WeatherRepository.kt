@@ -32,6 +32,7 @@ class WeatherRepository(http: Http = Http(), endpoints: Endpoints = Endpoints())
         }
 
         val forecast = async { meteo.forecast(place) }
+        val models = async { attempt(Source.MODELS) { meteo.models(place) } }
         val inUs = mayBeInNwsArea(place)
         val alerts = async { if (inUs) attempt(Source.ALERTS) { nws.alerts(place) } else null }
         val office = async { if (inUs) attempt(Source.NWS) { nws.report(place) } else null }
@@ -42,7 +43,9 @@ class WeatherRepository(http: Http = Http(), endpoints: Endpoints = Endpoints())
 
         WeatherReport(
             place, now.epochSecond, forecast.await(), alerts.await().orEmpty(), office.await(), air.await(),
-            marine.await(), space.await(), quakes.await().orEmpty(), failures.toMap(),
+            marine.await(), space.await(), quakes.await().orEmpty(),
+            // Awaited first: arguments are evaluated in order, and failures must be read last.
+            models = models.await().orEmpty(), failures = failures.toMap(),
         )
     }
 

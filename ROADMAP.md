@@ -16,7 +16,7 @@ Ideas for future versions, in suggested order. Checked items are built.
 
 ## Good additions
 
-4. [ ] **Forecast confidence.** Compare several weather models and show a range, such as "between 0.2 and 1.1 in", especially for later days.
+4. [x] **Forecast confidence.** Compare several weather models and show a range, such as "between 0.2 and 1.1 in", especially for later days.
 5. [ ] **Hurricanes and wildfires on the map.** Storm tracks from the National Hurricane Center and fire detections from NASA satellites.
    - Check first that both are available without a key.
 6. [ ] **Compared with normal.** How today differs from the usual for the date, such as "12° warmer than average".

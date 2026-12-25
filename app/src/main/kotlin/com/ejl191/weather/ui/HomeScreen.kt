@@ -139,8 +139,9 @@ private fun Today(r: WeatherReport, u: Units, error: String?, now: Instant, scro
         item { Panel("Hourly Precipitation") { RainChart(next, u, zone) } }
         item {
             Panel("The Days Ahead") {
-                Text("Tap a day to see it hour by hour.", Modifier.fillMaxWidth().padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall, color = Deco.Muted, textAlign = TextAlign.Center)
-                DaysAhead(f.days, u, zone, onDay)
+                val confidence = remember(r) { f.days.map { r.confidence(it)?.overall } }
+                Text("Tap a day to see it hour by hour." + if (confidence.any { it != null }) " More filled diamonds mean weather models agree better." else "", Modifier.fillMaxWidth().padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall, color = Deco.Muted, textAlign = TextAlign.Center)
+                DaysAhead(f.days, confidence, u, zone, onDay)
             }
         }
         item {
@@ -218,7 +219,7 @@ private fun AlertPanel(a: Alert, zone: ZoneId) {
 }
 
 @Composable
-private fun DaysAhead(days: List<Day>, u: Units, zone: ZoneId, onDay: (Int) -> Unit) {
+private fun DaysAhead(days: List<Day>, confidence: List<Agreement?>, u: Units, zone: ZoneId, onDay: (Int) -> Unit) {
     if (days.isEmpty()) return
     val min = days.minOf { it.low }
     val span = (days.maxOf { it.high } - min).coerceAtLeast(1.0)
@@ -239,6 +240,7 @@ private fun DaysAhead(days: List<Day>, u: Units, zone: ZoneId, onDay: (Int) -> U
                     drawRoundRect(Deco.Brass, Offset(from, 0f), Size((to - from).coerceAtLeast(size.height), size.height), CornerRadius(size.height / 2))
                 }
                 Text(u.temperature(d.high), Modifier.width(38.dp), style = MaterialTheme.typography.bodyMedium)
+                if (confidence.any { it != null }) Box(Modifier.width(32.dp)) { confidence[i]?.let { AgreementMark(it) } }
             }
         }
     }

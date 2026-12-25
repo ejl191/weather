@@ -74,6 +74,17 @@ data class Day(
     val uvMax: Double? = null,
 )
 
+/** One weather model's own forecast for the day starting at [time]. Precipitation includes melted snow. */
+@Serializable
+data class ModelDay(
+    val time: Long,
+    val model: String,
+    val high: Double,
+    val low: Double,
+    val precipitation: Double,
+    val snowfallCm: Double = 0.0,
+)
+
 /** Fifteen minutes beginning at [time]. */
 @Serializable
 data class Quarter(
@@ -168,6 +179,7 @@ data class Earthquake(
 
 enum class Source(val label: String) {
     FORECAST("Open-Meteo forecast"),
+    MODELS("weather model comparison"),
     ALERTS("NWS alerts"),
     NWS("NWS local office"),
     AIR("Open-Meteo air quality"),
@@ -189,4 +201,5 @@ data class WeatherReport(
     val space: SpaceWeather? = null,
     val quakes: List<Earthquake> = emptyList(),
     val failures: Map<Source, String> = emptyMap(),
+    val models: List<ModelDay> = emptyList(),
 )

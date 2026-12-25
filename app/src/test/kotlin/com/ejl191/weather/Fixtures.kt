@@ -18,7 +18,7 @@ object Fixtures {
         val server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest) = when (request.requestUrl!!.encodedPath) {
-                "/v1/forecast" -> MockResponse().setBody(resource("forecast.json"))
+                "/v1/forecast" -> MockResponse().setBody(resource(if (request.requestUrl!!.queryParameter("models") != null) "models.json" else "forecast.json"))
                 "/alerts/active" -> MockResponse().setBody(resource("alerts.json"))
                 else -> MockResponse().setResponseCode(404)
             }

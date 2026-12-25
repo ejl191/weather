@@ -24,6 +24,7 @@ fun DayScreen(r: WeatherReport, index: Int, u: Units, now: Instant, onIndex: (In
     val zone = f.zone()
     val hours = remember(r, index) { f.hoursOf(f.dateOf(day), now) }
     val condition = Condition.of(day.code)
+    val confidence = remember(r, index) { r.confidence(day) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -40,7 +41,8 @@ fun DayScreen(r: WeatherReport, index: Int, u: Units, now: Instant, onIndex: (In
                 Text(condition.label, style = MaterialTheme.typography.titleMedium)
                 Text("High ${u.temperature(day.high)}   Low ${u.temperature(day.low)}", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge)
                 if (index >= 7) Text(
-                    "Forecasts this far ahead often change, especially hourly rain.",
+                    if (confidence == null && r.models.any { it.time == day.time }) "Only one model looks this far ahead, so there is nothing to check it against."
+                    else "Forecasts this far ahead often change, especially hourly rain.",
                     Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = Deco.Muted, textAlign = TextAlign.Center,
                 )
             }
@@ -59,6 +61,7 @@ fun DayScreen(r: WeatherReport, index: Int, u: Units, now: Instant, onIndex: (In
                 )
             }
         }
+        if (confidence != null) item { ConfidencePanel(confidence, day, u) }
         if (hours.isNotEmpty()) item {
             Panel("Hour by Hour") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { hours.forEach { HourRow(it, u, it.time.format("h a", zone)) } }

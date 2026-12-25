@@ -27,6 +27,17 @@ private fun HttpUrl.at(path: String, vararg query: Pair<String, String>): HttpUr
 /** NWS redirects coordinates with more than four decimals, and wants a dot in every locale. */
 private fun coord(v: Double) = String.format(Locale.US, "%.4f", v).trimEnd('0').trimEnd('.')
 
+/** Global models with keyless data, and how to name them. */
+private val MODELS = linkedMapOf(
+    "gfs_seamless" to "GFS, United States",
+    "ecmwf_ifs025" to "ECMWF, Europe",
+    "icon_seamless" to "ICON, Germany",
+    "gem_seamless" to "GEM, Canada",
+    "ukmo_seamless" to "UK Met Office",
+    "meteofrance_seamless" to "M\u00E9t\u00E9o-France",
+    "jma_seamless" to "JMA, Japan",
+)
+
 class OpenMeteo(private val http: Http, private val at: Endpoints) {
     suspend fun search(query: String): List<Place> {
         if (query.isBlank()) return emptyList()
@@ -63,6 +74,38 @@ class OpenMeteo(private val http: Http, private val at: Endpoints) {
             ),
         ),
     )
+
+    /** What each weather model says on its own. Days a model covers only partly are left out. */
+    suspend fun models(place: Place): List<ModelDay> {
+        val daily = http.json(
+            at.forecast.at(
+                "v1/forecast",
+                "latitude" to coord(place.latitude),
+                "longitude" to coord(place.longitude),
+                "daily" to "temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum",
+                "models" to MODELS.keys.joinToString(","),
+                "timezone" to "auto",
+                "timeformat" to "unixtime",
+                "forecast_days" to "16",
+            ),
+        )["daily"]
+        val times = daily["time"].list().map { it.num()?.toLong() }
+        return MODELS.flatMap { (id, name) ->
+            val high = daily["temperature_2m_max_$id"].list()
+            val low = daily["temperature_2m_min_$id"].list()
+            val rain = daily["precipitation_sum_$id"].list()
+            val snow = daily["snowfall_sum_$id"].list()
+            times.mapIndexedNotNull { i, time ->
+                ModelDay(
+                    time ?: return@mapIndexedNotNull null, name,
+                    high.getOrNull(i).num() ?: return@mapIndexedNotNull null,
+                    low.getOrNull(i).num() ?: return@mapIndexedNotNull null,
+                    rain.getOrNull(i).num() ?: return@mapIndexedNotNull null,
+                    snow.getOrNull(i).num() ?: 0.0,
+                )
+            }
+        }.ifEmpty { throw IOException("No weather models to compare") }
+    }
 
     suspend fun air(place: Place): AirQuality {
         val c = http.json(
