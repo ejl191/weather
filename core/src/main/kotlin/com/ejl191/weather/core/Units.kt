@@ -14,6 +14,14 @@ class Units(private val system: UnitSystem) {
         if (us) "${fixed(hPa * 0.0295300, 2)} inHg" else "${hPa.roundToInt()} hPa"
     fun precipitation(mm: Double): String =
         if (us) "${fixed(mm / 25.4, 2)} in" else "${fixed(mm, 1)} mm"
+    /** Like [precipitation], but never rounds a trace down to nothing. */
+    fun amount(mm: Double): String = when {
+        mm <= 0 -> if (us) "0 in" else "0 mm"
+        us && mm < 0.127 -> "<0.01 in"
+        !us && mm < 0.05 -> "<0.1 mm"
+        else -> precipitation(mm)
+    }
+    fun snow(cm: Double): String = if (us) "${fixed(cm / 2.54, 1)} in" else "${fixed(cm, 1)} cm"
     fun distance(m: Double): String =
         if (us) "${fixed(m / 1609.344, 1)} mi" else "${fixed(m / 1000, 1)} km"
     fun height(m: Double): String = if (us) "${fixed(m * 3.28084, 1)} ft" else "${fixed(m, 1)} m"

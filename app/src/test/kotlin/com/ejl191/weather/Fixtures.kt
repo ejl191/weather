@@ -26,7 +26,7 @@ object Fixtures {
         server.start()
         val u = server.url("/")
         val r = runBlocking {
-            WeatherRepository(Http(), Endpoints(u, u, u, u, u, u, u, u, u)).report(newYork, Instant.ofEpochSecond(1798166700))
+            WeatherRepository(Http(), Endpoints(u, u, u, u, u, u, u, u, u, u)).report(newYork, Instant.ofEpochSecond(1798166700))
         }
         server.shutdown()
         r.copy(

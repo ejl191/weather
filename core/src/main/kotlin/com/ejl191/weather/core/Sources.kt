@@ -17,6 +17,7 @@ data class Endpoints(
     val space: HttpUrl = "https://services.swpc.noaa.gov/".toHttpUrl(),
     val quakes: HttpUrl = "https://earthquake.usgs.gov/".toHttpUrl(),
     val gibs: HttpUrl = "https://gibs.earthdata.nasa.gov/".toHttpUrl(),
+    val mesonet: HttpUrl = "https://mesonet.agron.iastate.edu/".toHttpUrl(),
     val rainViewer: HttpUrl = "https://api.rainviewer.com/".toHttpUrl(),
 )
 
@@ -49,14 +50,14 @@ class OpenMeteo(private val http: Http, private val at: Endpoints) {
                 "current" to "temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,is_day," +
                     "precipitation,weather_code,cloud_cover,pressure_msl,visibility,wind_speed_10m," +
                     "wind_direction_10m,wind_gusts_10m",
-                "hourly" to "temperature_2m,apparent_temperature,precipitation_probability,precipitation," +
+                "hourly" to "temperature_2m,apparent_temperature,precipitation_probability,precipitation,snowfall," +
                     "weather_code,is_day,wind_speed_10m,uv_index",
                 "daily" to "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max," +
                     "precipitation_sum,precipitation_probability_max,snowfall_sum,wind_speed_10m_max",
                 "timezone" to "auto",
                 "timeformat" to "unixtime",
                 "wind_speed_unit" to "ms",
-                "forecast_days" to "10",
+                "forecast_days" to "16",
             ),
         ),
     )
@@ -106,6 +107,7 @@ class OpenMeteo(private val http: Http, private val at: Endpoints) {
         val hFeels = column(h, "apparent_temperature")
         val hChance = column(h, "precipitation_probability")
         val hRain = column(h, "precipitation")
+        val hSnow = column(h, "snowfall")
         val hCode = column(h, "weather_code")
         val hDay = column(h, "is_day")
         val hWind = column(h, "wind_speed_10m")
@@ -120,6 +122,27 @@ class OpenMeteo(private val http: Http, private val at: Endpoints) {
         val dSnow = column(d, "snowfall_sum")
         val dWind = column(d, "wind_speed_10m_max")
         val dUv = column(d, "uv_index_max")
+
+        val hours = h["time"].list().mapIndexedNotNull { i, t ->
+            Hour(
+                t.num()?.toLong() ?: return@mapIndexedNotNull null,
+                hTemp(i) ?: return@mapIndexedNotNull null,
+                hFeels(i),
+                // Open-Meteo totals the hour before each time. Read one ahead, so 5 PM means 5 to 6 PM.
+                hChance(i + 1), hRain(i + 1), hSnow(i + 1), hCode(i)?.toInt() ?: -1, hDay(i) != 0.0, hWind(i), hUv(i),
+            )
+        }
+        val days = d["time"].list().mapIndexedNotNull { i, t ->
+            Day(
+                t.num()?.toLong() ?: return@mapIndexedNotNull null,
+                dHigh(i) ?: return@mapIndexedNotNull null,
+                dLow(i) ?: return@mapIndexedNotNull null,
+                dCode(i)?.toInt() ?: -1,
+                // Polar day and night report 0 rather than a time.
+                dRise(i)?.toLong()?.takeIf { it > 0 }, dSet(i)?.toLong()?.takeIf { it > 0 },
+                dChance(i), dRain(i), dSnow(i), dWind(i), dUv(i),
+            )
+        }
 
         return Forecast(
             timeZone = j["timezone"].text() ?: "UTC",
@@ -140,25 +163,16 @@ class OpenMeteo(private val http: Http, private val at: Endpoints) {
                 windDirection = c["wind_direction_10m"].num(),
                 precipitation = c["precipitation"].num(),
             ),
-            hours = h["time"].list().mapIndexedNotNull { i, t ->
-                Hour(
-                    t.num()?.toLong() ?: return@mapIndexedNotNull null,
-                    hTemp(i) ?: return@mapIndexedNotNull null,
-                    hFeels(i), hChance(i), hRain(i), hCode(i)?.toInt() ?: -1, hDay(i) != 0.0, hWind(i), hUv(i),
-                )
-            },
-            days = d["time"].list().mapIndexedNotNull { i, t ->
-                Day(
-                    t.num()?.toLong() ?: return@mapIndexedNotNull null,
-                    dHigh(i) ?: return@mapIndexedNotNull null,
-                    dLow(i) ?: return@mapIndexedNotNull null,
-                    dCode(i)?.toInt() ?: -1,
-                    // Polar day and night report 0 rather than a time.
-                    dRise(i)?.toLong()?.takeIf { it > 0 }, dSet(i)?.toLong()?.takeIf { it > 0 },
-                    dChance(i), dRain(i), dSnow(i), dWind(i), dUv(i),
-                )
-            },
+            hours = hours,
+            days = days.map { it.totalled(hours) },
         )
+    }
+
+    /** Adds the day up from the hours shown, so a day never disagrees with its own chart. */
+    private fun Day.totalled(hours: List<Hour>): Day {
+        val own = hours.filter { it.time >= time && it.time < time + 86_400 }
+        if (own.size < 24 || own.any { it.precipitation == null }) return this
+        return copy(precipitation = own.sumOf { it.precipitation!! }, snowfallCm = if (own.all { it.snowfallCm != null }) own.sumOf { it.snowfallCm!! } else snowfallCm)
     }
 }
 

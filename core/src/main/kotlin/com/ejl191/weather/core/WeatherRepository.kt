@@ -11,6 +11,7 @@ class WeatherRepository(http: Http = Http(), endpoints: Endpoints = Endpoints())
     private val nws = Nws(http, endpoints)
     private val hazards = Hazards(http, endpoints)
     val radar = Radar(http, endpoints)
+    val futureRadar = FutureRadar(http, endpoints)
     val satellites = SatelliteCatalog(http, endpoints)
 
     suspend fun search(query: String): List<Place> = meteo.search(query)

@@ -1,5 +1,7 @@
 package com.ejl191.weather.core
 
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonElement
 import okhttp3.HttpUrl
 import java.io.IOException
 import java.time.Duration
@@ -9,9 +11,10 @@ import java.time.Period
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 /** One Web Mercator tile set at one moment. [template] uses {z}, {x} and {y}. */
-data class TileFrame(val time: Long?, val template: String, val maxZoom: Int) {
+data class TileFrame(val time: Long?, val template: String, val maxZoom: Int, val forecast: Boolean = false) {
     fun url(z: Int, x: Int, y: Int): String =
         template.replace("{z}", "$z").replace("{x}", "$x").replace("{y}", "$y")
 }
@@ -63,9 +66,9 @@ class SatelliteCatalog(private val http: Http, private val at: Endpoints) {
     /** The newest [count] images, oldest first. Empty if the feed has nothing recent. */
     suspend fun frames(satellite: Satellite, now: Instant, count: Int): List<TileFrame> {
         val daily = satellite.cadence == Cadence.DAILY
-        // NASA lists live frames a little before all their tiles are published.
+        // NASA lists live frames up to about 45 minutes old before every server has their tiles.
         // Today's polar-orbiter mosaic is still being filled in, so end with yesterday.
-        val until = if (daily) now.truncatedTo(ChronoUnit.DAYS).minus(1, ChronoUnit.DAYS) else now.truncatedTo(ChronoUnit.SECONDS).minus(35, ChronoUnit.MINUTES)
+        val until = if (daily) now.truncatedTo(ChronoUnit.DAYS).minus(1, ChronoUnit.DAYS) else now.truncatedTo(ChronoUnit.SECONDS).minus(50, ChronoUnit.MINUTES)
         val from = if (daily) until.minus(14, ChronoUnit.DAYS) else until.minus(6, ChronoUnit.HOURS)
         val url = at.gibs.newBuilder().addPathSegments(
             "wmts/epsg3857/best/1.0.0/${satellite.layer}/default/${satellite.tileMatrix}/all/" +
@@ -121,5 +124,39 @@ class Radar(private val http: Http, private val at: Endpoints) {
 
         fun nexradCovers(place: Place): Boolean =
             place.latitude in 23.0..50.0 && place.longitude in -126.0..-65.0
+    }
+}
+
+/** What radar should look like over the next 18 hours, from NOAA's HRRR model. Contiguous US only. */
+class FutureRadar(private val http: Http, private val at: Endpoints) {
+    /** Hourly from the next full hour, all from one model run. */
+    suspend fun frames(now: Instant): List<TileFrame> {
+        // The last step of a run is published last, so it names the newest complete run.
+        val url = at.mesonet.newBuilder().addPathSegments("data/gis/images/4326/hrrr/refd_1080.json").build()
+        val run = Instant.parse(latest(url)["model_init_utc"].text() ?: throw IOException("No model run time"))
+        val stamp = DateTimeFormatter.ofPattern("yyyyMMddHHmm").format(run.atOffset(ZoneOffset.UTC))
+        return (60..1080 step 60).map { minute -> minute to run.plusSeconds(minute * 60L) }
+            .filter { (_, time) -> time > now }
+            .map { (minute, time) ->
+                val layer = "hrrr::REFD-F%04d-%s".format(Locale.US, minute, stamp)
+                TileFrame(
+                    time.epochSecond,
+                    "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/$layer/{z}/{x}/{y}.png",
+                    8, // The model's 3 km grid shows nothing finer.
+                    forecast = true,
+                )
+            }
+    }
+
+    /** This server drops connections when it is busy. */
+    private suspend fun latest(url: HttpUrl): JsonElement {
+        repeat(2) {
+            try {
+                return http.json(url)
+            } catch (_: IOException) {
+                delay(1_000)
+            }
+        }
+        return http.json(url)
     }
 }

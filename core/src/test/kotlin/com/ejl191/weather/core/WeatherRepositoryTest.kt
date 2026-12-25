@@ -29,7 +29,7 @@ class WeatherRepositoryTest {
         }
         server.start()
         val u = server.url("/")
-        repo = WeatherRepository(Http(retryDelays = listOf(1, 1)), Endpoints(u, u, u, u, u, u, u, u, u))
+        repo = WeatherRepository(Http(retryDelays = listOf(1, 1)), Endpoints(u, u, u, u, u, u, u, u, u, u))
         ok("/v1/forecast", FORECAST)
         ok("/v1/air-quality", """{"current":{"us_aqi":42,"pm2_5":8.1}}""")
         ok("/v1/marine", """{"current":{"wave_height":null}}""")
@@ -121,6 +121,24 @@ class WeatherRepositoryTest {
         ok("/v1/search", """{"results":[{"name":"Paris","admin1":"Texas","country":"United States","latitude":33.66,"longitude":-95.55}]}""")
         assertEquals("Texas, United States", repo.search(" Paris ").single().region)
         assertEquals("Paris", seen.last().requestUrl!!.queryParameter("name"))
+    }
+
+    @Test fun `amounts belong to the hour that follows`() = runBlocking {
+        ok("/v1/forecast", """{"timezone":"UTC","current":{"time":0,"temperature_2m":1},
+            "hourly":{"time":[0,3600,7200],"temperature_2m":[1,1,1],"precipitation":[9,2,0.5],"snowfall":[0,1.4,0],"precipitation_probability":[10,80,40]}}""")
+        val h = repo.report(paris).forecast.hours
+        assertEquals(listOf(2.0, 0.5, null), h.map { it.precipitation })
+        assertEquals(1.4, h[0].snowfallCm!!, 0.0)
+        assertEquals(80.0, h[0].precipitationChance!!, 0.0)
+    }
+
+    @Test fun `future radar uses one run and only future hours`() = runBlocking {
+        ok("/data/gis/images/4326/hrrr/refd_1080.json", """{"model_init_utc":"2026-12-25T01:00:00Z"}""")
+        val f = repo.futureRadar.frames(java.time.Instant.parse("2026-12-25T03:21:00Z"))
+        assertEquals(16, f.size)
+        assertEquals(java.time.Instant.parse("2026-12-25T04:00:00Z").epochSecond, f.first().time)
+        assertTrue(f.first().template.contains("hrrr::REFD-F0180-202612250100/"))
+        assertTrue(f.all { it.forecast && "-202612250100/" in it.template })
     }
 
     @Test fun `global radar frames`() = runBlocking {

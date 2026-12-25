@@ -6,7 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -19,6 +21,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -44,21 +47,24 @@ class HomeActions(
 
 private enum class Tab(val label: String) { TODAY("Today"), SKY("Sky"), ALMANAC("Almanac"), PLACES("Places") }
 
-private fun Long.format(pattern: String, zone: ZoneId): String =
+internal fun Long.format(pattern: String, zone: ZoneId): String =
     DateTimeFormatter.ofPattern(pattern).format(Instant.ofEpochSecond(this).atZone(zone))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(ui: UiState, saved: Saved, search: SearchState, actions: HomeActions, sky: @Composable (Place) -> Unit) {
+fun HomeScreen(ui: UiState, saved: Saved, search: SearchState, actions: HomeActions, clock: () -> Instant = Instant::now, sky: @Composable (Place) -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     BackHandler(tab != Tab.TODAY) { tab = Tab.TODAY }
+    var openDay by rememberSaveable(ui.report?.place?.latitude, ui.report?.place?.longitude) { mutableStateOf<Int?>(null) }
+    BackHandler(tab == Tab.TODAY && openDay != null) { openDay = null }
+    val todayScroll = rememberLazyListState()
     val units = remember(saved.units) { Units(saved.units) }
     Scaffold(
         containerColor = Deco.Midnight,
         bottomBar = {
             TabRow(
                 tab.ordinal, Modifier.navigationBarsPadding(), containerColor = Deco.Midnight, contentColor = Deco.Brass,
-            ) { Tab.entries.forEach { t -> Tab(tab == t, { tab = t }, text = { Text(t.label, maxLines = 1) }) } }
+            ) { Tab.entries.forEach { t -> Tab(tab == t, { if (tab == t) openDay = null; tab = t }, text = { Text(t.label, maxLines = 1) }) } }
         },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
@@ -67,7 +73,10 @@ fun HomeScreen(ui: UiState, saved: Saved, search: SearchState, actions: HomeActi
                 tab == Tab.PLACES -> Places(saved, search, actions) { tab = Tab.TODAY }
                 tab == Tab.SKY && saved.active != null -> sky(saved.active!!)
                 report != null -> PullToRefreshBox(ui.loading, actions.refresh, Modifier.fillMaxSize()) {
-                    if (tab == Tab.ALMANAC) Almanac(report, units) else Today(report, units, ui.error)
+                    val day = openDay?.takeIf { it in report.forecast.days.indices }
+                    if (tab == Tab.ALMANAC) Almanac(report, units)
+                    else if (day != null) key(day) { DayScreen(report, day, units, clock(), { openDay = it }) { openDay = null } }
+                    else Today(report, units, ui.error, clock(), todayScroll) { openDay = it }
                 }
                 ui.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 else -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -87,11 +96,11 @@ fun HomeScreen(ui: UiState, saved: Saved, search: SearchState, actions: HomeActi
 }
 
 @Composable
-private fun Today(r: WeatherReport, u: Units, error: String?) {
+private fun Today(r: WeatherReport, u: Units, error: String?, now: Instant, scroll: LazyListState, onDay: (Int) -> Unit) {
     val zone = remember(r) { runCatching { ZoneId.of(r.forecast.timeZone) }.getOrDefault(ZoneId.systemDefault()) }
-    val now = Instant.now()
     val f = r.forecast
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val next = f.upcoming(now, 24)
+    LazyColumn(Modifier.fillMaxSize(), scroll, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { Hero(r, u) }
         val age = (now.epochSecond - r.fetchedAt) / 60
         if (error != null) item { Text("$error Showing the report from $age minutes ago.", color = Deco.Warning, style = MaterialTheme.typography.bodyMedium) }
@@ -102,18 +111,25 @@ private fun Today(r: WeatherReport, u: Units, error: String?) {
         item {
             Panel("Next 24 Hours") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    items(f.hours.filter { it.time > now.epochSecond - 3600 }.take(24)) { h ->
+                    items(next) { h ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(h.time.format("h a", zone), style = MaterialTheme.typography.labelMedium, color = Deco.Muted)
                             SkyGlyph(h.code, h.isDay, Modifier.padding(vertical = 8.dp).size(30.dp).semantics { })
                             Text(u.temperature(h.temperature), style = MaterialTheme.typography.bodyLarge)
                             Text("${h.precipitationChance?.roundToInt() ?: 0}%", style = MaterialTheme.typography.bodySmall, color = Deco.Brass)
+                            Text(h.precipitation?.takeIf { it > 0 }?.let(u::amount) ?: "", style = MaterialTheme.typography.bodySmall, color = Deco.Muted)
                         }
                     }
                 }
             }
         }
-        item { Panel("Ten Days") { TenDays(f.days, u, zone) } }
+        item { Panel("Hourly Precipitation") { RainChart(next, u, zone) } }
+        item {
+            Panel("The Days Ahead") {
+                Text("Tap a day to see it hour by hour.", Modifier.fillMaxWidth().padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall, color = Deco.Muted, textAlign = TextAlign.Center)
+                DaysAhead(f.days, u, zone, onDay)
+            }
+        }
         item {
             val c = f.current
             val today = f.days.firstOrNull()
@@ -186,16 +202,19 @@ private fun AlertPanel(a: Alert, zone: ZoneId) {
 }
 
 @Composable
-private fun TenDays(days: List<Day>, u: Units, zone: ZoneId) {
+private fun DaysAhead(days: List<Day>, u: Units, zone: ZoneId, onDay: (Int) -> Unit) {
     if (days.isEmpty()) return
     val min = days.minOf { it.low }
     val span = (days.maxOf { it.high } - min).coerceAtLeast(1.0)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column {
         days.forEachIndexed { i, d ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (i == 0) "Today" else d.time.format("EEE", zone), Modifier.width(52.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+            Row(Modifier.heightIn(min = 48.dp).clickable(onClickLabel = "Show hours", role = Role.Button) { onDay(i) }, verticalAlignment = Alignment.CenterVertically) {
+                Text(when { i == 0 -> "Today"; i < 7 -> d.time.format("EEE", zone); else -> d.time.format("EEE d", zone) }, Modifier.width(56.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                 SkyGlyph(d.code, true, Modifier.size(26.dp))
-                Text("${d.precipitationChance?.roundToInt() ?: 0}%", Modifier.width(46.dp), style = MaterialTheme.typography.bodySmall, color = Deco.Brass, textAlign = TextAlign.End)
+                Column(Modifier.width(60.dp), horizontalAlignment = Alignment.End) {
+                    Text("${d.precipitationChance?.roundToInt() ?: 0}%", style = MaterialTheme.typography.bodySmall, color = Deco.Brass)
+                    d.precipitation?.takeIf { it > 0 }?.let { Text(u.amount(it), style = MaterialTheme.typography.bodySmall, color = Deco.Muted, maxLines = 1) }
+                }
                 Text(u.temperature(d.low), Modifier.width(44.dp), style = MaterialTheme.typography.bodyMedium, color = Deco.Muted, textAlign = TextAlign.End)
                 Canvas(Modifier.weight(1f).height(4.dp).padding(horizontal = 10.dp)) {
                     drawLine(Deco.BrassDim.copy(alpha = 0.4f), Offset(0f, center.y), Offset(size.width, center.y), 1.dp.toPx())
@@ -210,7 +229,7 @@ private fun TenDays(days: List<Day>, u: Units, zone: ZoneId) {
 }
 
 @Composable
-private fun Facts(vararg facts: Pair<String, String?>) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+internal fun Facts(vararg facts: Pair<String, String?>) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     facts.filter { it.second != null }.chunked(2).forEach { pair ->
         Row {
             pair.forEach { (label, value) ->

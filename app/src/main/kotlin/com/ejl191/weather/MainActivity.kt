@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
                             else ask.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                         },
                     ),
-                    sky = { SkyScreen(it, app.repository.radar, app.repository.satellites, app.client) },
+                    sky = { SkyScreen(it, app.repository.radar, app.repository.futureRadar, app.repository.satellites, app.client) },
                 )
             }
         }

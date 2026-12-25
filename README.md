@@ -6,8 +6,8 @@ An art deco weather app for Android with live satellite and radar maps and a cus
 
 | Tab | Contents |
 | --- | --- |
-| Today | Current conditions, active alerts, next 24 hours, ten days |
-| Sky | Animated satellite and radar map |
+| Today | Current conditions, active alerts, next 24 hours, hourly precipitation amounts, 16 days. Tap a day for its hours |
+| Sky | Animated satellite and radar map, continuing into forecast radar in the contiguous US |
 | Almanac | Air quality, nearest station, forecaster's text, waves, space weather, earthquakes |
 | Places | Search, saved places, units |
 
@@ -19,6 +19,7 @@ An art deco weather app for Android with live satellite and radar maps and a cus
 | Alerts, local forecast text, station readings | US National Weather Service | US and territories |
 | Satellite: GOES East and West, Himawari, VIIRS, MODIS | NASA GIBS | Global daily; live over the Americas, Pacific and East Asia |
 | Radar | NEXRAD via Iowa Environmental Mesonet | Contiguous US |
+| Forecast radar, about 16 hours ahead | NOAA HRRR model via Iowa Environmental Mesonet | Contiguous US |
 | Radar | RainViewer | Elsewhere |
 | Geomagnetic activity | NOAA Space Weather Prediction Center | Global |
 | Earthquakes | USGS | Within 300 km |

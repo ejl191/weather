@@ -46,6 +46,27 @@ class ImageryAndUnitsTest {
         assertEquals(0.0, nyc.distanceKm(nyc), 0.0)
     }
 
+    @Test fun `trace amounts never read as zero`() {
+        val us = Units(UnitSystem.US)
+        assertEquals(listOf("0 in", "<0.01 in", "0.72 in"), listOf(0.0, 0.1, 18.4).map(us::amount))
+        assertEquals("<0.1 mm", Units(UnitSystem.METRIC).amount(0.02))
+        assertEquals("1.0 in", us.snow(2.54))
+    }
+
+    @Test fun `a day holds its own local hours`() {
+        val start = Instant.parse("2026-12-25T05:00:00Z").epochSecond // Midnight in New York
+        val f = Forecast("America/New_York", current = Current(start, 0.0), days = listOf(Day(start, 1.0, 0.0)),
+            hours = (-3L..30L).map { Hour(start + it * 3600, 0.0, precipitation = if (it == 4L) 3.0 else 0.5) })
+        val date = f.dateOf(f.days[0])
+        assertEquals("2026-12-25", date.toString())
+        assertEquals(24, f.hoursOf(date, Instant.ofEpochSecond(start - 9000)).size)
+        assertEquals(14, f.hoursOf(date, Instant.ofEpochSecond(start + 10 * 3600 + 1800)).size)
+        val p = Precipitation.over(f.hoursOf(date, Instant.EPOCH))
+        assertEquals(14.5, p.total, 1e-9)
+        assertEquals(start + 4 * 3600, p.peak!!.time)
+        assertNull(Precipitation.over(emptyList()).peak)
+    }
+
     @Test fun units() {
         val us = Units(UnitSystem.US)
         assertEquals("32°", us.temperature(0.0))

@@ -86,7 +86,7 @@ private fun project(lat: Double, lon: Double): Pair<Double, Double> {
 }
 
 @Composable
-fun SkyScreen(place: Place, radar: Radar, catalog: SatelliteCatalog, client: OkHttpClient) {
+fun SkyScreen(place: Place, radar: Radar, future: FutureRadar, catalog: SatelliteCatalog, client: OkHttpClient) {
     val scope = rememberCoroutineScope()
     val tiles = remember { TileLoader(client, scope) }
     val satellites = remember(place) { Satellite.forLongitude(place.longitude) }
@@ -94,6 +94,8 @@ fun SkyScreen(place: Place, radar: Radar, catalog: SatelliteCatalog, client: OkH
     var showRadar by remember { mutableStateOf(true) }
     var radarFrames by remember { mutableStateOf(emptyList<TileFrame>()) }
     var radarFailed by remember { mutableStateOf(false) }
+    var futureFrames by remember { mutableStateOf(emptyList<TileFrame>()) }
+    var futureFailed by remember { mutableStateOf(false) }
     var now by remember { mutableStateOf(Instant.now()) }
 
     LaunchedEffect(place) {
@@ -109,6 +111,19 @@ fun SkyScreen(place: Place, radar: Radar, catalog: SatelliteCatalog, client: OkH
                 emptyList()
             }
             delay(5 * 60_000)
+        }
+    }
+
+    LaunchedEffect(place, now) {
+        futureFailed = false
+        if (!Radar.nexradCovers(place)) futureFrames = emptyList()
+        else try {
+            futureFrames = future.frames(now)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            futureFrames = futureFrames.filter { (it.time ?: 0) > now.epochSecond }
+            futureFailed = futureFrames.isEmpty()
         }
     }
 
@@ -128,17 +143,26 @@ fun SkyScreen(place: Place, radar: Radar, catalog: SatelliteCatalog, client: OkH
         }
     }
     val radarOn = showRadar && radarFrames.isNotEmpty()
-    val timeline = if (radarOn) radarFrames else skyFrames
-    var index by remember(timeline) { mutableIntStateOf((timeline.size - 1).coerceAtLeast(0)) }
+    val observed = if (radarOn) radarFrames else skyFrames
+    val timeline = if (radarOn) observed + futureFrames else observed
+    // Stay on the chosen moment when newer frames arrive; start at the latest observation.
+    var chosen by remember(place, radarOn, satellite.takeIf { !radarOn }) { mutableStateOf<Long?>(null) }
+    val latest = (observed.size - 1).coerceAtLeast(0)
+    val index = chosen?.let { t -> timeline.indices.minByOrNull { abs((timeline[it].time ?: 0) - t) } } ?: latest
+    fun show(i: Int) { chosen = if (i == latest) null else timeline.getOrNull(i)?.time }
     var playing by remember { mutableStateOf(false) }
     val at = timeline.getOrNull(index)?.time
-    val skyFrame = if (radarOn) skyFrames.minByOrNull { abs((it.time ?: 0) - (at ?: 0)) } else skyFrames.getOrNull(index)
-    val radarFrame = if (radarOn) radarFrames.getOrNull(index) else null
+    val ahead = timeline.getOrNull(index)?.forecast == true
+    // There is no satellite picture of the future, so forecast radar stands alone.
+    val skyFrame = if (ahead) null else if (radarOn) skyFrames.minByOrNull { abs((it.time ?: 0) - (at ?: 0)) } else skyFrames.getOrNull(index)
+    val radarFrame = if (radarOn) timeline.getOrNull(index) else null
 
-    LaunchedEffect(playing, timeline) {
+    val step by rememberUpdatedState { show((index + 1) % timeline.size) }
+    val pause by rememberUpdatedState(if (index == timeline.lastIndex || index == latest) 1200L else 450L)
+    LaunchedEffect(playing, timeline.size > 1) {
         while (playing && timeline.size > 1) {
-            delay(if (index == timeline.lastIndex) 1200 else 450)
-            index = (index + 1) % timeline.size
+            delay(pause)
+            step()
         }
     }
 
@@ -151,15 +175,16 @@ fun SkyScreen(place: Place, radar: Radar, catalog: SatelliteCatalog, client: OkH
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             val status = listOfNotNull(
                 skyFrame?.time?.let { "Satellite ${stamp(it, satellite?.cadence == Cadence.DAILY)}" },
-                radarFrame?.time?.let { "Radar ${stamp(it, false)}" },
+                radarFrame?.time?.let { if (ahead) "Forecast radar for ${stamp(it, false, day = true)}" else "Radar ${stamp(it, false)}" },
                 if (satellite != null && skyFailed) "Satellite unavailable" else null,
                 if (showRadar && radarFailed) "Radar unavailable" else null,
+                if (radarOn && futureFailed) "Forecast radar unavailable" else null,
             ).joinToString("  ·  ")
             Text(status.ifEmpty { "Choose a layer" }, style = MaterialTheme.typography.labelMedium, color = Deco.Brass)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton({ playing = !playing }, enabled = timeline.size > 1) { Text(if (playing) "Pause" else "Play") }
                 Slider(
-                    index.toFloat(), { playing = false; index = it.roundToInt() }, Modifier.weight(1f).semantics { contentDescription = "Time" },
+                    index.toFloat(), { playing = false; show(it.roundToInt()) }, Modifier.weight(1f).semantics { contentDescription = "Time" },
                     enabled = timeline.size > 1, valueRange = 0f..max(1, timeline.lastIndex).toFloat(), steps = (timeline.size - 2).coerceAtLeast(0),
                 )
             }
@@ -168,17 +193,17 @@ fun SkyScreen(place: Place, radar: Radar, catalog: SatelliteCatalog, client: OkH
                 satellites.forEach { s -> FilterChip(satellite == s, { satellite = if (satellite == s) null else s }, { Text(s.label) }) }
             }
             Text(
-                "Imagery: NASA GIBS, NOAA, " + if (Radar.nexradCovers(place)) "Iowa Environmental Mesonet" else "RainViewer",
+                "Imagery: NASA GIBS, NOAA, " + if (Radar.nexradCovers(place)) "Iowa Environmental Mesonet. Slide right for forecast radar from NOAA's HRRR model" else "RainViewer",
                 style = MaterialTheme.typography.bodySmall, color = Deco.Muted,
             )
         }
     }
 }
 
-private fun stamp(time: Long, daily: Boolean): String {
+private fun stamp(time: Long, daily: Boolean, day: Boolean = false): String {
     val t = Instant.ofEpochSecond(time)
     return if (daily) DateTimeFormatter.ofPattern("MMM d").format(t.atZone(ZoneId.of("UTC")))
-    else DateTimeFormatter.ofPattern("h:mm a").format(t.atZone(ZoneId.systemDefault()))
+    else DateTimeFormatter.ofPattern(if (day) "EEE h a" else "h:mm a").format(t.atZone(ZoneId.systemDefault()))
 }
 
 @Composable

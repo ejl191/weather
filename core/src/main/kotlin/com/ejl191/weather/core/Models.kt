@@ -46,8 +46,10 @@ data class Hour(
     val time: Long,
     val temperature: Double,
     val feelsLike: Double? = null,
+    /** Chance and amounts cover the hour that starts at [time]. Amount is liquid, with snow melted. */
     val precipitationChance: Double? = null,
     val precipitation: Double? = null,
+    val snowfallCm: Double? = null,
     val code: Int = 0,
     val isDay: Boolean = true,
     val windSpeed: Double? = null,

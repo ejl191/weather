@@ -20,10 +20,11 @@ class ScreensTest {
     @get:Rule val rule = createComposeRule()
     private val saved = Saved(here = Fixtures.newYork, places = listOf(Place("Miami", "Florida, United States", 25.77, -80.19)))
     private var picked: Place? = null
+    private val now = java.time.Instant.ofEpochSecond(1798166700)
     private val actions = HomeActions({}, { picked = it }, {}, {}, {}, {})
 
     private fun show(ui: UiState = UiState(Fixtures.report), s: Saved = saved, search: SearchState = SearchState()) =
-        rule.setContent { DecoTheme { HomeScreen(ui, s, search, actions) {} } }
+        rule.setContent { DecoTheme { HomeScreen(ui, s, search, actions, { now }) {} } }
 
     private fun shot(name: String) = rule.onRoot().captureRoboImage("build/shots/$name.png")
 
@@ -31,8 +32,37 @@ class ScreensTest {
         show()
         rule.onNodeWithText("New York").assertIsDisplayed()
         shot("today")
-        rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("Conditions"))
+        rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("The Days Ahead"))
         shot("today-lower")
+    }
+
+    @Test fun `a day opens hour by hour`() {
+        show()
+        val list = rule.onAllNodes(hasScrollToIndexAction()).onFirst()
+        list.performScrollToNode(hasText("The Days Ahead"))
+        rule.onNodeWithText("Fri").performClick()
+        rule.onNodeWithText("Friday").assertIsDisplayed()
+        rule.onNodeWithText("0.47 in expected", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("0.47 in").assertIsDisplayed()
+        shot("day")
+        rule.onNodeWithContentDescription("Hourly precipitation chart", substring = true).performTouchInput { click(centerLeft + androidx.compose.ui.geometry.Offset(4f, 0f)) }
+        rule.onNodeWithText("12 AM to 1 AM:", substring = true).assertIsDisplayed()
+        rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("Hour by Hour"))
+        shot("day-hours")
+        rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(0)
+        rule.onNodeWithText("Later").performClick()
+        rule.onNodeWithText("Saturday").assertIsDisplayed()
+        rule.onNodeWithText("Back").performClick()
+        rule.onNodeWithText("The Days Ahead").assertIsDisplayed()
+    }
+
+    @Test fun `snow is named and dry spells say so`() {
+        val wet = Fixtures.report.forecast.hours.take(6).map { it.copy(precipitation = 2.0, snowfallCm = 1.4) }
+        val zone = java.time.ZoneId.of("America/New_York")
+        val us = Units(UnitSystem.US)
+        assertEquals("0.47 in expected, including 3.3 in of snow. Heaviest", rainSummary(wet, us, zone).substringBefore(" 12"))
+        assertEquals("No precipitation expected.", rainSummary(wet.map { it.copy(precipitation = 0.0, snowfallCm = 0.0) }, us, zone))
+        assertEquals("No hourly amounts for this period.", rainSummary(wet.map { it.copy(precipitation = null) }, us, zone))
     }
 
     @Test fun almanac() {
@@ -66,7 +96,7 @@ class ScreensTest {
         org.junit.Assume.assumeTrue(System.getenv("LIVE_SHOTS") != null)
         val client = okhttp3.OkHttpClient()
         val repo = WeatherRepository(Http(client))
-        rule.setContent { DecoTheme { HomeScreen(UiState(Fixtures.report), saved, SearchState(), actions) { SkyScreen(it, repo.radar, repo.satellites, client) } } }
+        rule.setContent { DecoTheme { HomeScreen(UiState(Fixtures.report), saved, SearchState(), actions, { now }) { SkyScreen(it, repo.radar, repo.futureRadar, repo.satellites, client) } } }
         rule.onNodeWithText("Sky").performClick()
         // Tiles are requested while drawing, and nothing draws here until a capture is taken.
         repeat(8) {
@@ -75,6 +105,13 @@ class ScreensTest {
             shot("sky")
         }
         rule.onNodeWithText("Satellite ", substring = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Time").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(16f) }
+        rule.onNodeWithText("Forecast radar for", substring = true).assertIsDisplayed()
+        repeat(6) {
+            Thread.sleep(1500)
+            rule.waitForIdle()
+            shot("sky-future")
+        }
         shot("sky")
     }
 

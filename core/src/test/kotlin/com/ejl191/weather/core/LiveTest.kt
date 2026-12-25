@@ -41,12 +41,19 @@ class LiveTest {
             val tokyo = meteo.search("Tokyo").first()
             val f = meteo.forecast(tokyo)
             println("$tokyo ${f.current} hours=${f.hours.size} days=${f.days.size} ${meteo.air(tokyo)} sea=${meteo.marine(tokyo)} inland=${meteo.marine(denver)}")
-            assertEquals(10, f.days.size)
+            assertEquals(16, f.days.size)
+            assertTrue(f.hours.count { it.precipitation != null } > 360)
             assertEquals(null, meteo.marine(denver))
         } catch (e: HttpException) {
             assumeTrue("Rate limited", e.code != 429)
             throw e
         }
+    }
+
+    @Test fun `future radar answers`() = runBlocking {
+        val frames = FutureRadar(http, Endpoints()).frames(Instant.now())
+        println("future radar: ${frames.size} hours from ${Instant.ofEpochSecond(frames.first().time!!)}")
+        assertTrue(frames.size >= 12)
     }
 
     @Test fun `imagery exists`() = runBlocking {
