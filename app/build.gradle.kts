@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -6,6 +7,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
+
+// The permanent key lives in signing/, which git ignores. Without it, release builds come out unsigned.
+val signingFile = rootProject.file("signing/signing.properties")
+val signing = Properties().apply { if (signingFile.exists()) signingFile.inputStream().use(::load) }
 
 android {
     namespace = "com.ejl191.weather"
@@ -17,10 +22,15 @@ android {
         versionCode = 1
         versionName = "1.0"
     }
+    if (signingFile.exists()) signingConfigs.create("release") {
+        storeFile = signingFile.resolveSibling(signing.getProperty("storeFile"))
+        storePassword = signing.getProperty("password")
+        keyAlias = signing.getProperty("keyAlias")
+        keyPassword = signing.getProperty("password")
+    }
     buildTypes {
         release {
-            // Signed with this machine's debug key: fine for installing directly, not for Google Play.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
     buildFeatures { compose = true }

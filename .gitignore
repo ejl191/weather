@@ -6,3 +6,7 @@ local.properties
 .kotlin/
 *.jks
 *.keystore
+
+# Release signing key and password. Never commit.
+/signing/
+*.p12
