@@ -69,6 +69,27 @@ class LiveTest {
         assertTrue(second.post.isEmpty() && second.clear.isEmpty())
     }
 
+    @Test fun `storm and fire services answer`() = runBlocking {
+        val map = repo.storms.load()
+        println("${map.storms.map { it.name }} brewing=${map.brewing.map { it.chance }}")
+        val fires = repo.fires.load(FireTile(2, 1, 1), Instant.now())
+        println("${fires.size} fires over South America")
+        assertTrue(fires.size > 50)
+    }
+
+    @Test fun `past weather answers`() = runBlocking {
+        try {
+            val n = repo.normals(Place("New York", latitude = 40.7128, longitude = -74.006), java.time.LocalDate.of(2026, 12, 25))
+            println("New York normals: Dec 25 ${n.high(java.time.LocalDate.of(2026, 12, 25))}/${n.low(java.time.LocalDate.of(2026, 12, 25))}, Jul 15 ${n.high(java.time.LocalDate.of(2026, 7, 15))}")
+            // The National Weather Service's Central Park normals are about 6 and 30 degrees C.
+            assertEquals(6.0, n.high(java.time.LocalDate.of(2026, 12, 25)), 3.0)
+            assertEquals(30.0, n.high(java.time.LocalDate.of(2026, 7, 15)), 3.0)
+        } catch (e: HttpException) {
+            assumeTrue("Rate limited", e.code != 429)
+            throw e
+        }
+    }
+
     @Test fun `future radar answers`() = runBlocking {
         val frames = FutureRadar(http, Endpoints()).frames(Instant.now())
         println("future radar: ${frames.size} hours from ${Instant.ofEpochSecond(frames.first().time!!)}")

@@ -19,13 +19,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.ejl191.weather.alerts.AlertNotifier
 import com.ejl191.weather.alerts.AlertWorker
+import com.ejl191.weather.core.Units
 import com.ejl191.weather.ui.DecoTheme
 import com.ejl191.weather.ui.HomeActions
 import com.ejl191.weather.ui.HomeScreen
 import com.ejl191.weather.ui.NoticeActions
 import com.ejl191.weather.ui.SkyScreen
+import com.ejl191.weather.ui.matchBars
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.Instant
 
 class MainActivity : ComponentActivity() {
     private val model: WeatherViewModel by viewModels()
@@ -51,9 +57,21 @@ class MainActivity : ComponentActivity() {
         val notifier = AlertNotifier(this)
         val app = application as WeatherApp
         setContent {
-            DecoTheme {
+            val saved by model.saved.collectAsStateWithLifecycle()
+            var minute by remember { mutableStateOf(Instant.now()) }
+            LifecycleResumeEffect(Unit) {
+                val ticking = lifecycleScope.launch {
+                    while (true) {
+                        minute = Instant.now()
+                        delay(60_000)
+                    }
+                }
+                onPauseOrDispose { ticking.cancel() }
+            }
+            val palette = saved.look.palette(saved.active, minute)
+            LaunchedEffect(palette) { window.matchBars(palette) }
+            DecoTheme(palette) {
                 val ui by model.ui.collectAsStateWithLifecycle()
-                val saved by model.saved.collectAsStateWithLifecycle()
                 val search by model.search.collectAsStateWithLifecycle()
                 val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { model.select(null) }
                 LaunchedEffect(Unit) {
@@ -78,7 +96,7 @@ class MainActivity : ComponentActivity() {
                     ui, saved, search,
                     HomeActions(
                         refresh = model::refresh, select = model::select, remove = model::remove,
-                        find = model::find, setUnits = model::setUnits,
+                        find = model::find, setUnits = model::setUnits, setLook = model::setLook,
                         locate = {
                             if (model.hasLocationPermission()) model.select(null)
                             else ask.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -95,7 +113,7 @@ class MainActivity : ComponentActivity() {
                         },
                     ),
                     noticesBlocked = blocked, opened = opened,
-                    sky = { SkyScreen(it, app.repository.radar, app.repository.futureRadar, app.repository.satellites, app.client) },
+                    sky = { SkyScreen(it, app.repository.radar, app.repository.futureRadar, app.repository.satellites, app.client, app.repository.fires, app.repository.storms, Units(saved.units)) },
                 )
             }
         }

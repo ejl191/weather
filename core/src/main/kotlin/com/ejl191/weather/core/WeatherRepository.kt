@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import java.time.Instant
+import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
 class WeatherRepository(http: Http = Http(), endpoints: Endpoints = Endpoints()) {
@@ -13,8 +14,12 @@ class WeatherRepository(http: Http = Http(), endpoints: Endpoints = Endpoints())
     val radar = Radar(http, endpoints)
     val futureRadar = FutureRadar(http, endpoints)
     val satellites = SatelliteCatalog(http, endpoints)
+    val fires = Fires(http, endpoints)
+    val storms = Storms(http, endpoints)
 
     suspend fun search(query: String): List<Place> = meteo.search(query)
+
+    suspend fun normals(place: Place, today: LocalDate): Normals = meteo.normals(place, today)
 
     /** Just the alerts, for background checks. Empty where the US Weather Service has no coverage. */
     suspend fun alerts(place: Place): List<Alert> = if (mayBeInNwsArea(place)) nws.alerts(place) else emptyList()

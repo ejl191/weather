@@ -6,10 +6,10 @@ An art deco weather app for Android with live satellite and radar maps and a cus
 
 | Tab | Contents |
 | --- | --- |
-| Today | Current conditions, when rain or snow starts and stops, active alerts, next 24 hours, hourly precipitation amounts, 16 days with how well weather models agree. Tap a day for its hours and what each model says |
-| Sky | Animated satellite and radar map, continuing into forecast radar in the contiguous US |
-| Almanac | Air quality, nearest station, forecaster's text, waves, space weather, earthquakes |
-| Places | Search, saved places, severe weather notices, units |
+| Today | Current conditions compared with average for the date, when rain or snow starts and stops, active alerts, next 24 hours, hourly precipitation amounts, 16 days with how well weather models agree. Tap a day for its hours and what each model says |
+| Sky | Animated satellite and radar map, continuing into forecast radar in the contiguous US. Hurricane tracks and satellite fire detections |
+| Almanac | Sun and moon dial, air quality, nearest station, forecaster's text, waves, space weather, earthquakes |
+| Places | Search, saved places, severe weather notices, colors, units |
 
 ## Sources
 
@@ -21,6 +21,9 @@ An art deco weather app for Android with live satellite and radar maps and a cus
 | Radar | NEXRAD via Iowa Environmental Mesonet | Contiguous US |
 | Forecast radar, about 16 hours ahead | NOAA HRRR model via Iowa Environmental Mesonet | Contiguous US |
 | Radar | RainViewer | Elsewhere |
+| Tropical storm tracks, cones, coastal warnings | US National Hurricane Center | Atlantic, and Pacific east of the date line |
+| Heat detections, past 24 hours: NOAA-20 and NOAA-21 | NASA GIBS | Global |
+| Average highs and lows, past 15 full years | Open-Meteo weather archive | Global |
 | Geomagnetic activity | NOAA Space Weather Prediction Center | Global |
 | Earthquakes | USGS | Within 300 km |
 
@@ -29,6 +32,13 @@ Open-Meteo and RainViewer are free for personal, non-commercial use. Check their
 The model comparison covers seven global models: GFS (US), ECMWF (Europe), ICON (Germany), GEM (Canada), UK Met Office, Météo-France and JMA (Japan), all through Open-Meteo. They reach different distances: all seven for about four days, two after day 10, and one or none at day 16, where the app has nothing to compare. Agreement is judged on the middle half of the models, so one stray model cannot decide it.
 
 If a source fails, the rest of the report still loads and the app says what is missing.
+
+## Reading the additions
+
+- **Fires** are heat seen from orbit a few times a day. Most are fires, but volcanoes and industry show too, and clouds hide some. Low-confidence detections are left out.
+- **Compared with average** uses each day's high and low against the same date and the week either side over 15 years. These are not the official 30-year normals.
+- **Sun and moon times** are calculated on the phone and agree with a reference library to about two minutes.
+- **Colors** follow the sun at the chosen place: ivory by day, copper near sunrise and sunset, midnight after dark. You can also pick one. The widget keeps its own settings.
 
 ## Severe weather notices
 

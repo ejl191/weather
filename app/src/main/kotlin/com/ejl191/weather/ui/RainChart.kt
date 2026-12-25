@@ -78,19 +78,19 @@ fun RainChart(hours: List<Hour>, units: Units, zone: ZoneId) {
         val base = size.height - scale.size.height - 6.dp.toPx()
         val slot = size.width / hours.size
         drawText(scale, topLeft = Offset(0f, 0f))
-        drawLine(Deco.BrassDim.copy(alpha = 0.35f), Offset(0f, head), Offset(size.width, head), 1.dp.toPx())
-        drawLine(Deco.BrassDim, Offset(0f, base), Offset(size.width, base), 1.dp.toPx())
+        drawLine(Deco.Line.copy(alpha = 0.35f), Offset(0f, head), Offset(size.width, head), 1.dp.toPx())
+        drawLine(Deco.Line, Offset(0f, base), Offset(size.width, base), 1.dp.toPx())
         val width = (slot - 2.dp.toPx()).coerceIn(2f, 24.dp.toPx())
         val corner = CornerRadius(minOf(4.dp.toPx(), width / 2))
         var labelEnd = -1f
         hours.forEachIndexed { i, h ->
             val center = slot * (i + 0.5f)
-            if (i == picked) drawRect(Deco.BrassDim.copy(alpha = 0.3f), Offset(slot * i, head), androidx.compose.ui.geometry.Size(slot, base - head))
+            if (i == picked) drawRect(Deco.Line.copy(alpha = 0.3f), Offset(slot * i, head), androidx.compose.ui.geometry.Size(slot, base - head))
             val amount = h.precipitation ?: 0.0
             if (amount > 0) {
                 val height = (amount / top * (base - head)).toFloat().coerceAtLeast(2.dp.toPx())
                 val bar = RoundRect(Rect(center - width / 2, base - height, center + width / 2, base), topLeft = corner, topRight = corner)
-                drawPath(Path().apply { addRoundRect(bar) }, if (picked == null || i == picked) Deco.Brass else Deco.Brass.copy(alpha = 0.55f))
+                drawPath(Path().apply { addRoundRect(bar) }, if (picked == null || i == picked) Deco.Accent else Deco.Accent.copy(alpha = 0.55f))
             }
             val local = Instant.ofEpochSecond(h.time).atZone(zone)
             if (local.hour % 6 == 0) {

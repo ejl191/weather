@@ -2,11 +2,13 @@ package com.ejl191.weather
 
 import android.content.Context
 import com.ejl191.weather.core.AlertLevel
+import com.ejl191.weather.core.Normals
 import com.ejl191.weather.core.Noticed
 import com.ejl191.weather.core.Place
 import com.ejl191.weather.core.UnitSystem
 import com.ejl191.weather.core.WeatherReport
 import com.ejl191.weather.core.WeatherRepository
+import com.ejl191.weather.ui.Look
 import com.ejl191.weather.widget.WidgetConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +30,7 @@ data class Saved(
     val noticesOffered: Boolean = false,
     /** When every watched place was last checked successfully. */
     val noticesCheckedAt: Long? = null,
+    val look: Look = Look.SKY,
 ) {
     /** Places that weather alerts exist for. */
     val watched: List<Place>
@@ -52,11 +55,18 @@ class Store(context: Context) {
     fun report(place: Place): WeatherReport? = read("report:${key(place)}")
     fun putReport(report: WeatherReport) = write("report:${key(report.place)}", report)
 
+    /** Averages change little over a few miles and are slow to fetch, so nearby ones will do. */
+    fun normals(place: Place): Normals? = prefs.all.keys.filter { near(it, place) }
+        .mapNotNull { read<Normals>(it) }.maxByOrNull { it.lastYear }
+    fun putNormals(place: Place, normals: Normals) = write("normals:${key(place)}", normals)
+
     /** Drops cached reports for places nothing refers to any more. */
     fun prune(keep: Collection<Place>) {
         val wanted = keep.map { "report:${key(it)}" }.toSet()
         prefs.edit().apply {
-            prefs.all.keys.filter { it.startsWith("report:") && it !in wanted }.forEach(::remove)
+            prefs.all.keys.filter { k ->
+                k.startsWith("report:") && k !in wanted || k.startsWith("normals:") && keep.none { near(k, it) }
+            }.forEach(::remove)
         }.apply()
     }
 
@@ -74,4 +84,10 @@ class Store(context: Context) {
         prefs.edit().putString(key, json.encodeToString(value)).apply()
 
     private fun key(p: Place) = p.key
+
+    /** Whether [key] holds averages for within 8 km of [place]. */
+    private fun near(key: String, place: Place): Boolean {
+        val (lat, lon) = key.removePrefix("normals:").takeIf { it != key }?.split(",")?.map { it.toDoubleOrNull() ?: return false } ?: return false
+        return Place("", latitude = lat, longitude = lon).distanceKm(place) < 8
+    }
 }

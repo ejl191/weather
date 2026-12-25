@@ -43,6 +43,7 @@ class HomeActions(
     val find: (String) -> Unit,
     val setUnits: (UnitSystem) -> Unit,
     val locate: () -> Unit,
+    val setLook: (Look) -> Unit = {},
 )
 
 private enum class Tab(val label: String) { TODAY("Today"), SKY("Sky"), ALMANAC("Almanac"), PLACES("Places") }
@@ -69,10 +70,10 @@ fun HomeScreen(ui: UiState, saved: Saved, search: SearchState, actions: HomeActi
     }
     val units = remember(saved.units) { Units(saved.units) }
     Scaffold(
-        containerColor = Deco.Midnight,
+        containerColor = Deco.Ground,
         bottomBar = {
             TabRow(
-                tab.ordinal, Modifier.navigationBarsPadding(), containerColor = Deco.Midnight, contentColor = Deco.Brass,
+                tab.ordinal, Modifier.navigationBarsPadding(), containerColor = Deco.Ground, contentColor = Deco.Accent,
             ) { Tab.entries.forEach { t -> Tab(tab == t, { if (tab == t) openDay = null; tab = t }, text = { Text(t.label, maxLines = 1) }) } }
         },
     ) { padding ->
@@ -83,16 +84,16 @@ fun HomeScreen(ui: UiState, saved: Saved, search: SearchState, actions: HomeActi
                 tab == Tab.SKY && saved.active != null -> sky(saved.active!!)
                 report != null -> PullToRefreshBox(ui.loading, actions.refresh, Modifier.fillMaxSize()) {
                     val day = openDay?.takeIf { it in report.forecast.days.indices }
-                    if (tab == Tab.ALMANAC) Almanac(report, units)
-                    else if (day != null) key(day) { DayScreen(report, day, units, clock(), { openDay = it }) { openDay = null } }
+                    if (tab == Tab.ALMANAC) Almanac(report, units, clock())
+                    else if (day != null) key(day) { DayScreen(report, day, units, clock(), ui.normals, { openDay = it }) { openDay = null } }
                     else {
                         val offer = notices.takeIf { !saved.notices && !saved.noticesOffered && WeatherRepository.mayBeInNwsArea(report.place) }
-                        Today(report, units, ui.error, clock(), todayScroll, offer) { openDay = it }
+                        Today(report, units, ui.error, clock(), todayScroll, offer, ui.normals) { openDay = it }
                     }
                 }
                 ui.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 else -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (ui.error != null) "No forecast" else "Choose a place", style = MaterialTheme.typography.headlineMedium, color = Deco.Brass)
+                    Text(if (ui.error != null) "No forecast" else "Choose a place", style = MaterialTheme.typography.headlineMedium, color = Deco.Accent)
                     Ornament(Modifier.padding(vertical = 12.dp))
                     Text(ui.error ?: "Search for a town, or let the app use your location.", textAlign = TextAlign.Center)
                     Spacer(Modifier.height(20.dp))
@@ -108,12 +109,12 @@ fun HomeScreen(ui: UiState, saved: Saved, search: SearchState, actions: HomeActi
 }
 
 @Composable
-private fun Today(r: WeatherReport, u: Units, error: String?, now: Instant, scroll: LazyListState, offer: NoticeActions?, onDay: (Int) -> Unit) {
+private fun Today(r: WeatherReport, u: Units, error: String?, now: Instant, scroll: LazyListState, offer: NoticeActions?, normals: Normals?, onDay: (Int) -> Unit) {
     val zone = remember(r) { runCatching { ZoneId.of(r.forecast.timeZone) }.getOrDefault(ZoneId.systemDefault()) }
     val f = r.forecast
     val next = f.upcoming(now, 24)
     LazyColumn(Modifier.fillMaxSize(), scroll, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { Hero(r, u, now) }
+        item { Hero(r, u, now, normals) }
         val age = (now.epochSecond - r.fetchedAt) / 60
         if (error != null) item { Text("$error Showing the report from $age minutes ago.", color = Deco.Warning, style = MaterialTheme.typography.bodyMedium) }
         if (Source.ALERTS in r.failures) item {
@@ -129,7 +130,7 @@ private fun Today(r: WeatherReport, u: Units, error: String?, now: Instant, scro
                             Text(h.time.format("h a", zone), style = MaterialTheme.typography.labelMedium, color = Deco.Muted)
                             SkyGlyph(h.code, h.isDay, Modifier.padding(vertical = 8.dp).size(30.dp).semantics { })
                             Text(u.temperature(h.temperature), style = MaterialTheme.typography.bodyLarge)
-                            Text("${h.precipitationChance?.roundToInt() ?: 0}%", style = MaterialTheme.typography.bodySmall, color = Deco.Brass)
+                            Text("${h.precipitationChance?.roundToInt() ?: 0}%", style = MaterialTheme.typography.bodySmall, color = Deco.Accent)
                             Text(h.precipitation?.takeIf { it > 0 }?.let(u::amount) ?: "", style = MaterialTheme.typography.bodySmall, color = Deco.Muted)
                         }
                     }
@@ -172,15 +173,15 @@ private fun Today(r: WeatherReport, u: Units, error: String?, now: Instant, scro
 }
 
 @Composable
-private fun Hero(r: WeatherReport, u: Units, now: Instant) = Box(Modifier.fillMaxWidth()) {
+private fun Hero(r: WeatherReport, u: Units, now: Instant, normals: Normals?) = Box(Modifier.fillMaxWidth()) {
     Canvas(Modifier.matchParentSize()) {
         drawIntoCanvas {
-            Glyphs.sunburst(it.nativeCanvas, center.x, size.height, 70.dp.toPx(), size.height * 1.05f, 36, Glyphs.stroke(Deco.Brass.toArgb(), 1.dp.toPx()).apply { alpha = 40 })
+            Glyphs.sunburst(it.nativeCanvas, center.x, size.height, 70.dp.toPx(), size.height * 1.05f, 36, Glyphs.stroke(Deco.Accent.toArgb(), 1.dp.toPx()).apply { alpha = 40 })
         }
     }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val c = r.forecast.current
-        Text(r.place.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, color = Deco.Brass, textAlign = TextAlign.Center)
+        Text(r.place.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, color = Deco.Accent, textAlign = TextAlign.Center)
         if (r.place.region.isNotEmpty()) Text(r.place.region, style = MaterialTheme.typography.bodyMedium, color = Deco.Muted)
         SkyGlyph(c.code, c.isDay, Modifier.padding(top = 20.dp).size(84.dp))
         Text(u.temperature(c.temperature), style = MaterialTheme.typography.displayLarge)
@@ -193,9 +194,23 @@ private fun Hero(r: WeatherReport, u: Units, now: Instant) = Box(Modifier.fillMa
             ).joinToString("   "),
             Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, color = Deco.Muted,
         )
+        if (today != null && normals != null) Text(
+            normals.compare(today, r.forecast.dateOf(today), u), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = Deco.Muted,
+        )
         r.forecast.nextSpell(now)?.let {
-            Text(it.sentence(r.forecast.zone(), alreadyWet = c.code >= 51), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyLarge, color = Deco.Brass, textAlign = TextAlign.Center)
+            Text(it.sentence(r.forecast.zone(), alreadyWet = c.code >= 51), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyLarge, color = Deco.Accent, textAlign = TextAlign.Center)
         }
+    }
+}
+
+/** "12° warmer than average for December 25". Within about 3°F counts as average. */
+internal fun Normals.compare(day: Day, date: java.time.LocalDate, u: Units): String {
+    val gap = departure(day, date)
+    val on = "for ${date.format(DateTimeFormatter.ofPattern("MMMM d"))}"
+    return when {
+        kotlin.math.abs(gap) < 1.6 -> "About average $on"
+        gap > 0 -> "${u.degrees(gap)} warmer than average $on"
+        else -> "${u.degrees(-gap)} colder than average $on"
     }
 }
 
@@ -214,7 +229,7 @@ private fun AlertPanel(a: Alert, zone: ZoneId) {
             if (a.instruction.isNotEmpty()) Text(tidy(a.instruction), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelLarge)
             Text(tidy(a.description), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium)
             Text(a.sender, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodySmall, color = Deco.Muted)
-        } else Text("Tap for details", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = Deco.Brass)
+        } else Text("Tap for details", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = Deco.Accent)
     }
 }
 
@@ -229,15 +244,15 @@ private fun DaysAhead(days: List<Day>, confidence: List<Agreement?>, u: Units, z
                 Text(when { i == 0 -> "Today"; i < 7 -> d.time.format("EEE", zone); else -> d.time.format("EEE d", zone) }, Modifier.width(56.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                 SkyGlyph(d.code, true, Modifier.size(26.dp))
                 Column(Modifier.width(60.dp), horizontalAlignment = Alignment.End) {
-                    Text("${d.precipitationChance?.roundToInt() ?: 0}%", style = MaterialTheme.typography.bodySmall, color = Deco.Brass)
+                    Text("${d.precipitationChance?.roundToInt() ?: 0}%", style = MaterialTheme.typography.bodySmall, color = Deco.Accent)
                     d.precipitation?.takeIf { it > 0 }?.let { Text(u.amount(it), style = MaterialTheme.typography.bodySmall, color = Deco.Muted, maxLines = 1) }
                 }
                 Text(u.temperature(d.low), Modifier.width(44.dp), style = MaterialTheme.typography.bodyMedium, color = Deco.Muted, textAlign = TextAlign.End)
                 Canvas(Modifier.weight(1f).height(4.dp).padding(horizontal = 10.dp)) {
-                    drawLine(Deco.BrassDim.copy(alpha = 0.4f), Offset(0f, center.y), Offset(size.width, center.y), 1.dp.toPx())
+                    drawLine(Deco.Line.copy(alpha = 0.4f), Offset(0f, center.y), Offset(size.width, center.y), 1.dp.toPx())
                     val from = ((d.low - min) / span * size.width).toFloat()
                     val to = ((d.high - min) / span * size.width).toFloat()
-                    drawRoundRect(Deco.Brass, Offset(from, 0f), Size((to - from).coerceAtLeast(size.height), size.height), CornerRadius(size.height / 2))
+                    drawRoundRect(Deco.Accent, Offset(from, 0f), Size((to - from).coerceAtLeast(size.height), size.height), CornerRadius(size.height / 2))
                 }
                 Text(u.temperature(d.high), Modifier.width(38.dp), style = MaterialTheme.typography.bodyMedium)
                 if (confidence.any { it != null }) Box(Modifier.width(32.dp)) { confidence[i]?.let { AgreementMark(it) } }
@@ -249,7 +264,7 @@ private fun DaysAhead(days: List<Day>, confidence: List<Agreement?>, u: Units, z
 @Composable
 internal fun Facts(vararg facts: Pair<String, String?>) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     facts.filter { it.second != null }.chunked(2).forEach { pair ->
-        Row {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             pair.forEach { (label, value) ->
                 Column(Modifier.weight(1f)) {
                     Text(label, style = MaterialTheme.typography.bodySmall, color = Deco.Muted)
@@ -262,9 +277,10 @@ internal fun Facts(vararg facts: Pair<String, String?>) = Column(verticalArrange
 }
 
 @Composable
-private fun Almanac(r: WeatherReport, u: Units) {
+private fun Almanac(r: WeatherReport, u: Units, now: Instant) {
     val zone = remember(r) { runCatching { ZoneId.of(r.forecast.timeZone) }.getOrDefault(ZoneId.systemDefault()) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { SunMoonPanel(r.place, r.forecast.zone(), now) }
         r.air?.let { a ->
             item {
                 Panel("Air Quality") {
@@ -295,7 +311,7 @@ private fun Almanac(r: WeatherReport, u: Units) {
             if (n.periods.isNotEmpty()) item {
                 Panel("Forecaster's Notes") {
                     n.periods.take(6).forEach {
-                        Text(it.name, style = MaterialTheme.typography.labelLarge, color = Deco.Brass)
+                        Text(it.name, style = MaterialTheme.typography.labelLarge, color = Deco.Accent)
                         Text(it.text, Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.bodyMedium)
                     }
                     Text("National Weather Service, ${n.office}", style = MaterialTheme.typography.bodySmall, color = Deco.Muted)
@@ -341,6 +357,7 @@ private fun Almanac(r: WeatherReport, u: Units) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Places(saved: Saved, search: SearchState, actions: HomeActions, notices: NoticeActions, blocked: Boolean, onPicked: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -361,6 +378,17 @@ private fun Places(saved: Saved, search: SearchState, actions: HomeActions, noti
             }
             item { NoticePanel(saved, blocked, notices, Modifier.padding(top = 20.dp)) }
             item {
+                Panel("Colors", Modifier.padding(top = 12.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Look.entries.forEach { FilterChip(saved.look == it, { actions.setLook(it) }, { Text(it.label) }) }
+                    }
+                    if (saved.look == Look.SKY) Text(
+                        "Ivory by day, copper around sunrise and sunset, midnight after dark.",
+                        style = MaterialTheme.typography.bodySmall, color = Deco.Muted,
+                    )
+                }
+            }
+            item {
                 Panel("Units", Modifier.padding(top = 12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(saved.units == UnitSystem.US, { actions.setUnits(UnitSystem.US) }, { Text("°F, mph, in") })
@@ -377,7 +405,7 @@ private fun PlaceRow(name: String, detail: String, selected: Boolean, onRemove: 
     Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {
-        Text(name, style = MaterialTheme.typography.bodyLarge, color = if (selected) Deco.Brass else Deco.Ivory, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(name, style = MaterialTheme.typography.bodyLarge, color = if (selected) Deco.Accent else Deco.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = Deco.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     if (onRemove != null) TextButton(onRemove) { Text("Remove") }

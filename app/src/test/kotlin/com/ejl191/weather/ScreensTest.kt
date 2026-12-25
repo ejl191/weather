@@ -1,6 +1,8 @@
 package com.ejl191.weather
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.ejl191.weather.core.*
@@ -121,8 +123,83 @@ class ScreensTest {
     @Test fun almanac() {
         show()
         rule.onNodeWithText("Almanac").performClick()
-        rule.onNodeWithText("42, Good").assertIsDisplayed()
+        rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("42, Good"))
         shot("almanac")
+    }
+
+    @Test fun `days are compared with average`() {
+        val n = Normals(2011, 2025, List(366) { 5.0 }, List(366) { -2.0 })
+        rule.setContent { DecoTheme { HomeScreen(UiState(Fixtures.report, normals = n), saved, SearchState(), actions, { now }) {} } }
+        rule.onNodeWithText("26° warmer than average for December 24").assertIsDisplayed()
+        rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToNode(hasText("The Days Ahead"))
+        rule.onNodeWithText("Fri").performClick()
+        rule.onNodeWithText("41°").assertExists()
+        shot("normals")
+        assertEquals("About average for March 1", n.compare(Day(0, 6.0, -1.0), java.time.LocalDate.of(2027, 3, 1), Units(UnitSystem.US)))
+        assertEquals("4° colder than average for March 1", n.compare(Day(0, 1.0, -6.0), java.time.LocalDate.of(2027, 3, 1), Units(UnitSystem.METRIC)))
+    }
+
+    @Test fun `live map with Hurricane Milton`() {
+        org.junit.Assume.assumeTrue(System.getenv("LIVE_SHOTS") != null)
+        val milton = kotlinx.serialization.json.Json.parseToJsonElement(java.io.File("../core/src/test/resources/milton.json").readText()) as kotlinx.serialization.json.JsonObject
+        val server = okhttp3.mockwebserver.MockWebServer()
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest) = okhttp3.mockwebserver.MockResponse()
+                .setBody(milton[Regex("MapServer/(\\d+)/").find(request.path!!)!!.groupValues[1]].toString())
+        }
+        server.start()
+        val client = okhttp3.OkHttpClient()
+        val repo = WeatherRepository(Http(client))
+        val storms = Storms(Http(client), Endpoints(storms = server.url("/")))
+        rule.setContent { DecoTheme(Palette.IVORY) { HomeScreen(UiState(Fixtures.report), saved, SearchState(), actions, { now }) { SkyScreen(it, repo.radar, repo.futureRadar, repo.satellites, client, repo.fires, storms, Units(UnitSystem.US)) } } }
+        rule.onNodeWithText("Sky").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Hurricane Milton").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Hurricane Milton").performClick()
+        repeat(6) {
+            Thread.sleep(1500)
+            rule.waitForIdle()
+            shot("sky-storm")
+        }
+        rule.onNodeWithText("category 2, winds 104 mph", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Back to New York").performClick()
+        rule.onNodeWithText("Back to New York").assertDoesNotExist()
+        server.shutdown()
+    }
+
+    @Test fun `sun and moon panel, in each palette`() {
+        var palette by androidx.compose.runtime.mutableStateOf(Palette.MIDNIGHT)
+        rule.setContent { DecoTheme(palette) { HomeScreen(UiState(Fixtures.report), saved, SearchState(), actions, { now }) {} } }
+        for (p in Palette.entries) {
+            palette = p
+            rule.onNodeWithText("Today").performClick()
+            shot("today-${p.name.lowercase()}")
+            rule.onNodeWithText("Almanac").performClick()
+            shot("almanac-${p.name.lowercase()}")
+        }
+        rule.onNodeWithText("Waning gibbous").assertIsDisplayed()
+        rule.onNodeWithText("7:17 AM").assertIsDisplayed()
+        rule.onNodeWithText("January 22").assertIsDisplayed()
+    }
+
+    @Test fun `moon phases and southern skies`() {
+        val new = Astronomy.nextMoon(0.0, now.epochSecond)
+        var day by androidx.compose.runtime.mutableIntStateOf(3)
+        rule.setContent {
+            DecoTheme(if (day > 9) Palette.IVORY else Palette.COPPER) {
+                androidx.compose.foundation.layout.Row {
+                    listOf(40.0, -34.0).forEach { lat ->
+                        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) {
+                            SunMoonPanel(Place("X", latitude = lat, longitude = 0.0), java.time.ZoneId.of("UTC"), java.time.Instant.ofEpochSecond(new + day * 86_400L))
+                        }
+                    }
+                }
+            }
+        }
+        for (d in listOf(3, 11, 25)) {
+            day = d
+            rule.waitForIdle()
+            shot("moon-$d")
+        }
     }
 
     @Test fun places() {
@@ -149,7 +226,7 @@ class ScreensTest {
         org.junit.Assume.assumeTrue(System.getenv("LIVE_SHOTS") != null)
         val client = okhttp3.OkHttpClient()
         val repo = WeatherRepository(Http(client))
-        rule.setContent { DecoTheme { HomeScreen(UiState(Fixtures.report), saved, SearchState(), actions, { now }) { SkyScreen(it, repo.radar, repo.futureRadar, repo.satellites, client) } } }
+        rule.setContent { DecoTheme { HomeScreen(UiState(Fixtures.report), saved, SearchState(), actions, { now }) { SkyScreen(it, repo.radar, repo.futureRadar, repo.satellites, client, repo.fires, repo.storms, Units(UnitSystem.US)) } } }
         rule.onNodeWithText("Sky").performClick()
         // Tiles are requested while drawing, and nothing draws here until a capture is taken.
         repeat(8) {
@@ -165,7 +242,13 @@ class ScreensTest {
             rule.waitForIdle()
             shot("sky-future")
         }
-        shot("sky")
+        rule.onNodeWithText("Fires").performClick()
+        repeat(5) {
+            Thread.sleep(1500)
+            rule.waitForIdle()
+            shot("sky-fires")
+        }
+        rule.onNodeWithText("Some fire data unavailable", substring = true).assertDoesNotExist()
     }
 
     @Test fun customizer() {

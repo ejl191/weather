@@ -5,6 +5,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -26,14 +29,18 @@ import androidx.compose.ui.unit.sp
 import com.ejl191.weather.R
 import com.ejl191.weather.core.Condition
 
+/** Current colors by role. [DecoTheme] sets them, and anything that read them redraws. */
 object Deco {
-    val Midnight = Color(0xFF0A0F1C)
-    val Panel = Color(0xFF111A2E)
-    val Brass = Color(0xFFD4AF61)
-    val BrassDim = Color(0xFF7D6A42)
-    val Ivory = Color(0xFFF3EAD3)
-    val Muted = Color(0xFFB3AD9C)
-    val Warning = Color(0xFFFF8F70)
+    var palette by mutableStateOf(Palette.MIDNIGHT)
+        internal set
+    val Ground get() = palette.ground
+    val Panel get() = palette.panel
+    val Accent get() = palette.accent
+    val Line get() = palette.line
+    val Ink get() = palette.ink
+    val Muted get() = palette.muted
+    val Warning get() = palette.warning
+    val Glow get() = palette.glow
 
     val Marquee = FontFamily(Font(R.font.limelight))
     val Numerals = FontFamily(Font(R.font.poiret_one))
@@ -44,20 +51,21 @@ object Deco {
 }
 
 @Composable
-fun DecoTheme(content: @Composable () -> Unit) {
+fun DecoTheme(palette: Palette = Palette.MIDNIGHT, content: @Composable () -> Unit) {
+    Deco.palette = palette
     fun body(size: Int, weight: FontWeight = FontWeight.Normal) =
         TextStyle(fontFamily = Deco.Body, fontSize = size.sp, lineHeight = (size * 1.4).sp, fontWeight = weight)
     MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Deco.Brass, onPrimary = Deco.Midnight,
-            secondary = Deco.Brass, onSecondary = Deco.Midnight,
-            secondaryContainer = Deco.BrassDim, onSecondaryContainer = Deco.Ivory,
-            background = Deco.Midnight, onBackground = Deco.Ivory,
-            surface = Deco.Midnight, onSurface = Deco.Ivory,
+        colorScheme = (if (palette.light) lightColorScheme() else darkColorScheme()).copy(
+            primary = Deco.Accent, onPrimary = Deco.Ground,
+            secondary = Deco.Accent, onSecondary = Deco.Ground,
+            secondaryContainer = Deco.Line, onSecondaryContainer = Deco.Ink,
+            background = Deco.Ground, onBackground = Deco.Ink,
+            surface = Deco.Ground, onSurface = Deco.Ink,
             surfaceVariant = Deco.Panel, onSurfaceVariant = Deco.Muted,
             surfaceContainer = Deco.Panel, surfaceContainerLow = Deco.Panel, surfaceContainerHigh = Deco.Panel,
             surfaceContainerHighest = Deco.Panel,
-            outline = Deco.BrassDim, outlineVariant = Deco.BrassDim, error = Deco.Warning,
+            outline = Deco.Line, outlineVariant = Deco.Line, error = Deco.Warning,
         ),
         typography = Typography(
             displayLarge = TextStyle(fontFamily = Deco.Numerals, fontSize = 112.sp, lineHeight = 116.sp),
@@ -68,13 +76,13 @@ fun DecoTheme(content: @Composable () -> Unit) {
             labelLarge = body(15, FontWeight.SemiBold), labelMedium = body(13, FontWeight.SemiBold),
             labelSmall = body(12, FontWeight.SemiBold),
         ),
-        content = { Surface(color = Deco.Midnight, contentColor = Deco.Ivory, content = content) },
+        content = { Surface(color = Deco.Ground, contentColor = Deco.Ink, content = content) },
     )
 }
 
 /** Section in a stepped brass frame. */
 @Composable
-fun Panel(title: String, modifier: Modifier = Modifier, accent: Color = Deco.BrassDim, content: @Composable ColumnScope.() -> Unit) {
+fun Panel(title: String, modifier: Modifier = Modifier, accent: Color = Deco.Line, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier.fillMaxWidth().drawBehind {
             val path = Glyphs.steppedFrame(RectF(1f, 1f, size.width - 1f, size.height - 1f), 5.dp.toPx()).asComposePath()
@@ -84,7 +92,7 @@ fun Panel(title: String, modifier: Modifier = Modifier, accent: Color = Deco.Bra
     ) {
         Text(
             title, Modifier.fillMaxWidth().semantics { heading() },
-            style = MaterialTheme.typography.titleMedium, color = Deco.Brass, textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.titleMedium, color = Deco.Accent, textAlign = TextAlign.Center,
         )
         Ornament(Modifier.padding(top = 6.dp, bottom = 12.dp).align(Alignment.CenterHorizontally))
         content()
@@ -95,10 +103,10 @@ fun Panel(title: String, modifier: Modifier = Modifier, accent: Color = Deco.Bra
 fun Ornament(modifier: Modifier = Modifier) = Canvas(modifier.size(120.dp, 8.dp)) {
     val y = size.height / 2
     val gap = 10.dp.toPx()
-    drawLine(Deco.BrassDim, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(center.x - gap, y), 1.dp.toPx())
-    drawLine(Deco.BrassDim, androidx.compose.ui.geometry.Offset(center.x + gap, y), androidx.compose.ui.geometry.Offset(size.width, y), 1.dp.toPx())
+    drawLine(Deco.Line, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(center.x - gap, y), 1.dp.toPx())
+    drawLine(Deco.Line, androidx.compose.ui.geometry.Offset(center.x + gap, y), androidx.compose.ui.geometry.Offset(size.width, y), 1.dp.toPx())
     drawIntoCanvas {
-        val p = Glyphs.stroke(Deco.Brass.toArgb(), 1f).apply { style = android.graphics.Paint.Style.FILL }
+        val p = Glyphs.stroke(Deco.Accent.toArgb(), 1f).apply { style = android.graphics.Paint.Style.FILL }
         Glyphs.diamond(it.nativeCanvas, center.x, y, 4.dp.toPx(), p)
     }
 }
@@ -107,6 +115,6 @@ fun Ornament(modifier: Modifier = Modifier) = Canvas(modifier.size(120.dp, 8.dp)
 @Composable
 fun SkyGlyph(code: Int, day: Boolean, modifier: Modifier = Modifier) = Canvas(modifier) {
     drawIntoCanvas {
-        Glyphs.draw(it.nativeCanvas, Condition.of(code).sky, day, center.x, center.y, size.minDimension / 2 * 0.95f, Deco.Brass.toArgb())
+        Glyphs.draw(it.nativeCanvas, Condition.of(code).sky, day, center.x, center.y, size.minDimension / 2 * 0.95f, Deco.Accent.toArgb())
     }
 }

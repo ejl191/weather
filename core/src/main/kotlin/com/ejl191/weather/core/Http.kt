@@ -30,7 +30,9 @@ class Http(
     /** Waits before each retry of a busy server, in milliseconds. */
     private val retryDelays: List<Long> = listOf(1_000, 3_000),
 ) {
-    suspend fun text(url: HttpUrl): String {
+    suspend fun text(url: HttpUrl): String = bytes(url).decodeToString()
+
+    suspend fun bytes(url: HttpUrl): ByteArray {
         for (wait in retryDelays) {
             try {
                 return fetch(url)
@@ -42,7 +44,7 @@ class Http(
         return fetch(url)
     }
 
-    private suspend fun fetch(url: HttpUrl): String {
+    private suspend fun fetch(url: HttpUrl): ByteArray {
         // NWS rejects requests without a User-Agent. This one identifies the app, never the person.
         val request = Request.Builder().url(url)
             .header("User-Agent", "DecoWeather/1.0 (Android)")
@@ -57,7 +59,7 @@ class Http(
                     val result = runCatching {
                         response.use {
                             if (!it.isSuccessful) throw HttpException(it.code, url.host)
-                            it.body!!.string()
+                            it.body!!.bytes()
                         }
                     }
                     result.fold(cont::resume, cont::resumeWithException)

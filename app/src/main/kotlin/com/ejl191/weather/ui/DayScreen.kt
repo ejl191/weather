@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
 
 /** One day of the forecast, hour by hour. */
 @Composable
-fun DayScreen(r: WeatherReport, index: Int, u: Units, now: Instant, onIndex: (Int) -> Unit, onClose: () -> Unit) {
+fun DayScreen(r: WeatherReport, index: Int, u: Units, now: Instant, normals: Normals?, onIndex: (Int) -> Unit, onClose: () -> Unit) {
     val f = r.forecast
     val day = f.days[index]
     val zone = f.zone()
@@ -35,11 +35,12 @@ fun DayScreen(r: WeatherReport, index: Int, u: Units, now: Instant, onIndex: (In
                 }
             }
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(day.time.format("EEEE", zone), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, color = Deco.Brass)
+                Text(day.time.format("EEEE", zone), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, color = Deco.Accent)
                 Text("${day.time.format("MMMM d", zone)}, ${r.place.name}", style = MaterialTheme.typography.bodyMedium, color = Deco.Muted, textAlign = TextAlign.Center)
                 SkyGlyph(day.code, true, Modifier.padding(vertical = 14.dp).size(64.dp))
                 Text(condition.label, style = MaterialTheme.typography.titleMedium)
                 Text("High ${u.temperature(day.high)}   Low ${u.temperature(day.low)}", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyLarge)
+                if (normals != null) Text(normals.compare(day, f.dateOf(day), u), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = Deco.Muted)
                 if (index >= 7) Text(
                     if (confidence == null && r.models.any { it.time == day.time }) "Only one model looks this far ahead, so there is nothing to check it against."
                     else "Forecasts this far ahead often change, especially hourly rain.",
@@ -58,6 +59,12 @@ fun DayScreen(r: WeatherReport, index: Int, u: Units, now: Instant, onIndex: (In
                     "Peak UV" to day.uvMax?.let { "${it.roundToInt()}" },
                     "Sunrise" to day.sunrise?.format("h:mm a", zone),
                     "Sunset" to day.sunset?.format("h:mm a", zone),
+                    "Average high" to normals?.high(f.dateOf(day))?.let(u::temperature),
+                    "Average low" to normals?.low(f.dateOf(day))?.let(u::temperature),
+                )
+                if (normals != null) Text(
+                    "Averages cover ${normals.firstYear} to ${normals.lastYear}, from Open-Meteo's weather archive.",
+                    Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall, color = Deco.Muted,
                 )
             }
         }
@@ -82,7 +89,7 @@ private fun HourRow(h: Hour, u: Units, time: String) {
         Text(time, Modifier.width(54.dp), style = MaterialTheme.typography.bodyMedium, color = Deco.Muted, maxLines = 1)
         SkyGlyph(h.code, h.isDay, Modifier.size(24.dp))
         Text(u.temperature(h.temperature), Modifier.width(46.dp), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.End)
-        Text(chance, Modifier.width(52.dp), style = MaterialTheme.typography.bodyMedium, color = Deco.Brass, textAlign = TextAlign.End, maxLines = 1)
+        Text(chance, Modifier.width(52.dp), style = MaterialTheme.typography.bodyMedium, color = Deco.Accent, textAlign = TextAlign.End, maxLines = 1)
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
             Text(amount, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
             if (snow != null) Text(snow, style = MaterialTheme.typography.bodySmall, color = Deco.Muted, maxLines = 1)

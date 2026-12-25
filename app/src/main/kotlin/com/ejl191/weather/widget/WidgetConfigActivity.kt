@@ -25,6 +25,8 @@ import com.ejl191.weather.WeatherApp
 import com.ejl191.weather.core.Place
 import com.ejl191.weather.core.Units
 import com.ejl191.weather.core.WeatherReport
+import com.ejl191.weather.ui.matchBars
+import java.time.Instant
 import com.ejl191.weather.ui.DecoTheme
 import com.ejl191.weather.ui.Panel
 
@@ -38,8 +40,11 @@ class WidgetConfigActivity : ComponentActivity() {
         enableEdgeToEdge()
         val store = (application as WeatherApp).store
         setContent {
-            DecoTheme {
-                val saved by store.saved.collectAsState()
+            val saved by store.saved.collectAsState()
+            // The same colors as the app, which shares them with this screen.
+            val palette = remember(saved.look, saved.active) { saved.look.palette(saved.active, Instant.now()) }
+            LaunchedEffect(palette) { window.matchBars(palette) }
+            DecoTheme(palette) {
                 var config by remember { mutableStateOf(store.widget(id)) }
                 WidgetCustomizer(
                     config, saved.places, Units(saved.units), (config.place ?: saved.here)?.let(store::report),

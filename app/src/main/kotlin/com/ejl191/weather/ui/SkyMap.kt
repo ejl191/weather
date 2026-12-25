@@ -2,13 +2,16 @@ package com.ejl191.weather.ui
 
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -19,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -28,6 +32,9 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -80,18 +87,39 @@ private val Outlines = listOf(reference("Reference_Features", 9), reference("Coa
 private val Labels = reference("Reference_Labels", 9)
 
 /** World position as fractions of the Web Mercator square. */
-private fun project(lat: Double, lon: Double): Pair<Double, Double> {
+internal fun project(lat: Double, lon: Double): Pair<Double, Double> {
     val s = sin(Math.toRadians(lat.coerceIn(-85.0, 85.0)))
     return (lon + 180) / 360 to 0.5 - ln((1 + s) / (1 - s)) / (4 * PI)
 }
 
 @Composable
-fun SkyScreen(place: Place, radar: Radar, future: FutureRadar, catalog: SatelliteCatalog, client: OkHttpClient) {
+fun SkyScreen(place: Place, radar: Radar, future: FutureRadar, catalog: SatelliteCatalog, client: OkHttpClient, fires: Fires, storms: Storms, units: Units) {
     val scope = rememberCoroutineScope()
     val tiles = remember { TileLoader(client, scope) }
     val satellites = remember(place) { Satellite.forLongitude(place.longitude) }
     var satellite by remember(place) { mutableStateOf<Satellite?>(satellites.first()) }
     var showRadar by remember { mutableStateOf(true) }
+    var showStorms by rememberSaveable { mutableStateOf(true) }
+    var stormMap by remember { mutableStateOf<StormMap?>(null) }
+    var stormsFailed by remember { mutableStateOf(false) }
+    var focus by remember(place) { mutableStateOf<MapFocus?>(null) }
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(showStorms) {
+        if (showStorms) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) {
+            stormsFailed = try {
+                stormMap = storms.load()
+                false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                true
+            }
+            delay(if (stormsFailed) 60_000 else 30 * 60_000)
+        } }
+    }
+    val activeStorms = stormMap?.takeIf { showStorms }
+    var showFires by rememberSaveable { mutableStateOf(false) }
+    val fireLoader = remember { FireLoader(fires, scope) }
     var radarFrames by remember { mutableStateOf(emptyList<TileFrame>()) }
     var radarFailed by remember { mutableStateOf(false) }
     var futureFrames by remember { mutableStateOf(emptyList<TileFrame>()) }
@@ -167,10 +195,18 @@ fun SkyScreen(place: Place, radar: Radar, future: FutureRadar, catalog: Satellit
     }
 
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxWidth().background(MapColors.ground)) {
             TileMap(place, listOfNotNull(skyFrame?.let { it to 1f }, radarFrame?.let { it to 0.75f }), tiles, Modifier.fillMaxSize(),
                 // Fetch a little ahead so playback doesn't flash empty frames.
-                upcoming = if (!playing) emptyList() else (1..3).mapNotNull { timeline.getOrNull((index + it) % timeline.size) })
+                upcoming = if (!playing) emptyList() else (1..3).mapNotNull { timeline.getOrNull((index + it) % timeline.size) },
+                fires = fireLoader.takeIf { showFires }, storms = activeStorms, focus = focus)
+            if (activeStorms != null && activeStorms.storms.isNotEmpty()) Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val colors = AssistChipDefaults.assistChipColors(containerColor = MapColors.panel, labelColor = MapColors.accent)
+                activeStorms.storms.forEach { s -> AssistChip({ focus = MapFocus(s.now.at) }, { Text(s.name) }, colors = colors, border = BorderStroke(1.dp, MapColors.line)) }
+                if (focus?.at != null) AssistChip({ focus = MapFocus(null) }, { Text("Back to ${place.name}") }, colors = colors, border = BorderStroke(1.dp, MapColors.line))
+            }
         }
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             val status = listOfNotNull(
@@ -179,8 +215,10 @@ fun SkyScreen(place: Place, radar: Radar, future: FutureRadar, catalog: Satellit
                 if (satellite != null && skyFailed) "Satellite unavailable" else null,
                 if (showRadar && radarFailed) "Radar unavailable" else null,
                 if (radarOn && futureFailed) "Forecast radar unavailable" else null,
+                if (showStorms && stormsFailed) "Storm tracks unavailable" else null,
+                if (showFires && fireLoader.failed) "Some fire data unavailable" else null,
             ).joinToString("  ·  ")
-            Text(status.ifEmpty { "Choose a layer" }, style = MaterialTheme.typography.labelMedium, color = Deco.Brass)
+            Text(status.ifEmpty { "Choose a layer" }, style = MaterialTheme.typography.labelMedium, color = Deco.Accent)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton({ playing = !playing }, enabled = timeline.size > 1) { Text(if (playing) "Pause" else "Play") }
                 Slider(
@@ -190,10 +228,25 @@ fun SkyScreen(place: Place, radar: Radar, future: FutureRadar, catalog: Satellit
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(showRadar, { showRadar = !showRadar }, { Text("Radar") })
+                FilterChip(showStorms, { showStorms = !showStorms }, { Text("Storms") })
+                FilterChip(showFires, { showFires = !showFires }, { Text("Fires") })
                 satellites.forEach { s -> FilterChip(satellite == s, { satellite = if (satellite == s) null else s }, { Text(s.label) }) }
             }
+            if (activeStorms != null) Text(
+                if (activeStorms.storms.isEmpty()) "No tropical storms now in the Atlantic or the Pacific east of the date line."
+                else activeStorms.storms.joinToString("; ") { it.summary(units) } +
+                    ". The cone is where the center may go; danger reaches beyond it." +
+                    activeStorms.coast.map { it.first }.distinct().sortedByDescending { it.ordinal }.let { kinds ->
+                        if (kinds.isEmpty()) "" else kinds.joinToString(", ", " Coast: ", ".") { "${it.colorName} ${it.label}" }
+                    },
+                Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall, color = Deco.Ink,
+            )
+            if (showFires) Text(
+                "Dots are heat seen by satellites in the past 24 hours. Most are fires; some are volcanoes or industry. For evacuation news, follow local officials.",
+                Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall, color = Deco.Ink,
+            )
             Text(
-                "Imagery: NASA GIBS, NOAA, " + if (Radar.nexradCovers(place)) "Iowa Environmental Mesonet. Slide right for forecast radar from NOAA's HRRR model" else "RainViewer",
+                "Imagery: NASA GIBS, NOAA, National Hurricane Center, " + if (Radar.nexradCovers(place)) "Iowa Environmental Mesonet. Slide right for forecast radar from NOAA's HRRR model" else "RainViewer",
                 style = MaterialTheme.typography.bodySmall, color = Deco.Muted,
             )
         }
@@ -206,12 +259,83 @@ private fun stamp(time: Long, daily: Boolean, day: Boolean = false): String {
     else DateTimeFormatter.ofPattern(if (day) "EEE h a" else "h:mm a").format(t.atZone(ZoneId.systemDefault()))
 }
 
+/** Imagery is dark, so the map keeps its night colors in every palette. */
+private val MapColors = Palette.MIDNIGHT
+
+/** A request to center the map on a spot, or on the place itself. Not a data class: asking twice must move it twice. */
+private class MapFocus(val at: Spot?)
+
+/** Fetches fire detections a square at a time, for as long as the map is open. */
+class FireLoader(private val source: Fires, private val scope: CoroutineScope) {
+    /** World positions as in [project], split by strength. */
+    class Dots(val weak: List<Pair<Double, Double>>, val strong: List<Pair<Double, Double>>)
+
+    private val loaded = mutableStateMapOf<FireTile, Dots>()
+    private val tried = mutableMapOf<FireTile, Long>()
+    var failed by mutableStateOf(false)
+        private set
+
+    /** Main thread only. Refreshes a square after half an hour, and retries a failure after half a minute. */
+    fun get(tile: FireTile): Dots? {
+        val dots = loaded[tile]
+        val now = System.currentTimeMillis()
+        if (now - (tried[tile] ?: 0) > if (dots == null) 30_000 else 1_800_000) {
+            tried[tile] = now
+            scope.launch {
+                try {
+                    loaded[tile] = withContext(Dispatchers.Default) {
+                        val (strong, weak) = source.load(tile, Instant.now()).partition { it.megawatts >= STRONG }
+                        Dots(weak.map { project(it.latitude, it.longitude) }, strong.map { project(it.latitude, it.longitude) })
+                    }
+                    failed = false
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    failed = true
+                }
+            }
+        }
+        return dots
+    }
+
+    private companion object { const val STRONG = 30.0 } // Megawatts: roughly the strongest one in twenty.
+}
+
+private fun DrawScope.drawFires(fires: FireLoader, x: Double, y: Double, zoom: Float, world: Double) {
+    val halfWide = size.width / 2 / world
+    val halfTall = size.height / 2 / world
+    fun latitude(v: Double) = Math.toDegrees(atan(sinh(PI * (1 - 2 * v))))
+    val tiles = Fires.tiles((x - halfWide) * 360 - 180, (x + halfWide) * 360 - 180, latitude((y + halfTall).coerceAtMost(1.0)), latitude((y - halfTall).coerceAtLeast(0.0)), if (zoom < 4) 2 else 3)
+    val dots = tiles.mapNotNull(fires::get)
+    fun plot(points: List<Pair<Double, Double>>) = points.mapNotNull { (px, py) ->
+        var dx = px - x
+        if (dx > 0.5) dx -= 1.0 else if (dx < -0.5) dx += 1.0
+        if (abs(dx) > halfWide || abs(py - y) > halfTall) null
+        else Offset(center.x + (dx * world).toFloat(), center.y + ((py - y) * world).toFloat())
+    }
+    val grow = ((zoom - 3) * 0.6f).coerceIn(0f, 3f)
+    dots.forEach { drawPoints(plot(it.weak), PointMode.Points, Color(0xFFFF7A3D), (2.5f + grow).dp.toPx(), StrokeCap.Round) }
+    dots.forEach {
+        val strong = plot(it.strong)
+        drawPoints(strong, PointMode.Points, Color(0xFFFF7A3D), (6f + grow).dp.toPx(), StrokeCap.Round)
+        drawPoints(strong, PointMode.Points, Color(0xFFFFE9A8), (2.5f + grow / 2).dp.toPx(), StrokeCap.Round)
+    }
+}
+
 @Composable
-private fun TileMap(place: Place, layers: List<Pair<TileFrame, Float>>, tiles: TileLoader, modifier: Modifier, upcoming: List<TileFrame>) {
+private fun TileMap(place: Place, layers: List<Pair<TileFrame, Float>>, tiles: TileLoader, modifier: Modifier, upcoming: List<TileFrame>, fires: FireLoader?, storms: StormMap?, focus: MapFocus?) {
     val home = remember(place) { project(place.latitude, place.longitude) }
     var x by remember(place) { mutableDoubleStateOf(home.first) }
     var y by remember(place) { mutableDoubleStateOf(home.second) }
     var zoom by remember(place) { mutableFloatStateOf(5f) }
+    val text = rememberTextMeasurer()
+    LaunchedEffect(focus) {
+        if (focus == null) return@LaunchedEffect
+        val (toX, toY) = focus.at?.let { project(it.latitude, it.longitude) } ?: home
+        x = toX
+        y = toY
+        zoom = if (focus.at == null) 5f else 4f
+    }
     Canvas(
         modifier.clipToBounds()
             .semantics { contentDescription = "Satellite and radar map centered on ${place.name}" }
@@ -235,12 +359,14 @@ private fun TileMap(place: Place, layers: List<Pair<TileFrame, Float>>, tiles: T
         val sharp = zoom + 0.6f // Phone screens are dense, so use the next level of detail sooner.
         layers.forEach { (frame, alpha) -> drawTiles(frame, tiles, x, y, sharp, world, alpha, null) }
         upcoming.forEach { drawTiles(it, tiles, x, y, sharp, world, 0f, null) }
-        Outlines.forEach { drawTiles(it, tiles, x, y, sharp, world, 0.7f, ColorFilter.tint(Deco.Brass)) }
+        Outlines.forEach { drawTiles(it, tiles, x, y, sharp, world, 0.7f, ColorFilter.tint(MapColors.accent)) }
+        fires?.let { drawFires(it, x, y, zoom, world) }
         drawTiles(Labels, tiles, x, y, zoom, world, 1f, null)
+        storms?.let { drawStorms(it, x, y, zoom, world, text) }
         var offset = home.first - x
         if (offset > 0.5) offset -= 1.0 else if (offset < -0.5) offset += 1.0
         drawIntoCanvas {
-            val p = Glyphs.stroke(Deco.Ivory.toArgb(), 2.dp.toPx())
+            val p = Glyphs.stroke(MapColors.ink.toArgb(), 2.dp.toPx())
             Glyphs.diamond(it.nativeCanvas, center.x + (offset * world).toFloat(), center.y + ((home.second - y) * world).toFloat(), 8.dp.toPx(), p)
         }
     }

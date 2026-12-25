@@ -4,7 +4,7 @@ Ideas for future versions, in suggested order. Checked items are built.
 
 ## Before new features
 
-- [ ] Try the app on a real phone. Location, map gestures and playback, the precipitation chart, background widget updates and background alert checks have only been tested without a device.
+- [ ] Try the app on a real phone. Location, map gestures and playback, the precipitation chart, storm and fire layers, background widget updates and background alert checks have only been tested without a device.
 
 ## Most useful
 
@@ -17,11 +17,11 @@ Ideas for future versions, in suggested order. Checked items are built.
 ## Good additions
 
 4. [x] **Forecast confidence.** Compare several weather models and show a range, such as "between 0.2 and 1.1 in", especially for later days.
-5. [ ] **Hurricanes and wildfires on the map.** Storm tracks from the National Hurricane Center and fire detections from NASA satellites.
-   - Check first that both are available without a key.
-6. [ ] **Compared with normal.** How today differs from the usual for the date, such as "12° warmer than average".
+5. [x] **Hurricanes and wildfires on the map.** Storm tracks from the National Hurricane Center and fire detections from NASA satellites.
+   - Both are available without a key. Tested with a past storm, because none was active; check it against a live one next season.
+6. [x] **Compared with normal.** How today differs from the usual for the date, such as "12° warmer than average".
 
 ## Fun, and suits the style
 
-7. [ ] **Moon and sun dial.** An art deco dial with moon phase, moonrise and golden hour, calculated on the phone.
-8. [ ] **Palettes that follow the sky.** Ivory by day, copper at sunset, midnight and brass at night.
+7. [x] **Moon and sun dial.** An art deco dial with moon phase, moonrise and golden hour, calculated on the phone.
+8. [x] **Palettes that follow the sky.** Ivory by day, copper at sunset, midnight and brass at night.

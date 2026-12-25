@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonElement
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.IOException
+import java.time.LocalDate
 import java.util.Locale
 
 /** Base addresses, replaceable in tests. */
@@ -19,6 +20,8 @@ data class Endpoints(
     val gibs: HttpUrl = "https://gibs.earthdata.nasa.gov/".toHttpUrl(),
     val mesonet: HttpUrl = "https://mesonet.agron.iastate.edu/".toHttpUrl(),
     val rainViewer: HttpUrl = "https://api.rainviewer.com/".toHttpUrl(),
+    val storms: HttpUrl = "https://mapservices.weather.noaa.gov/".toHttpUrl(),
+    val archive: HttpUrl = "https://archive-api.open-meteo.com/".toHttpUrl(),
 )
 
 private fun HttpUrl.at(path: String, vararg query: Pair<String, String>): HttpUrl =
@@ -105,6 +108,28 @@ class OpenMeteo(private val http: Http, private val at: Endpoints) {
                 )
             }
         }.ifEmpty { throw IOException("No weather models to compare") }
+    }
+
+    /** Averages of past weather. One large request, so callers should keep the answer. */
+    suspend fun normals(place: Place, today: LocalDate): Normals {
+        val daily = http.json(
+            at.archive.at(
+                "v1/archive",
+                "latitude" to coord(place.latitude),
+                "longitude" to coord(place.longitude),
+                "start_date" to "${today.year - Normals.YEARS}-01-01",
+                "end_date" to "${today.year - 1}-12-31",
+                "daily" to "temperature_2m_max,temperature_2m_min",
+                "timezone" to "auto",
+            ),
+        )["daily"]
+        val high = daily["temperature_2m_max"].list()
+        val low = daily["temperature_2m_min"].list()
+        val days = daily["time"].list().mapIndexedNotNull { i, t ->
+            Triple(LocalDate.parse(t.text() ?: return@mapIndexedNotNull null), high.getOrNull(i).num(), low.getOrNull(i).num())
+        }
+        if (days.isEmpty()) throw IOException("No past weather")
+        return Normals.of(days)
     }
 
     suspend fun air(place: Place): AirQuality {

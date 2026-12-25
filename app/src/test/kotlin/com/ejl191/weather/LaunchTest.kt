@@ -70,4 +70,17 @@ class LaunchTest {
         assertEquals(Metal.COPPER, app.store.widget(id).metal)
         assertEquals(Detail.HUMIDITY, app.store.widget(id).details.last())
     }
+
+    @Test fun `averages serve nearby spots and go when their place does`() {
+        val store = Store(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        fun at(lat: Double) = com.ejl191.weather.core.Place("X", latitude = lat, longitude = -74.006)
+        val n = com.ejl191.weather.core.Normals(2011, 2025, List(366) { 1.0 }, List(366) { 0.0 })
+        store.putNormals(at(40.713), n)
+        org.junit.Assert.assertEquals(n, store.normals(at(40.75)))
+        org.junit.Assert.assertNull(store.normals(at(40.90)))
+        store.prune(listOf(at(40.75)))
+        org.junit.Assert.assertEquals(n, store.normals(at(40.713)))
+        store.prune(listOf(at(41.5)))
+        org.junit.Assert.assertNull(store.normals(at(40.713)))
+    }
 }

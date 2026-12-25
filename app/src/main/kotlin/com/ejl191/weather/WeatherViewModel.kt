@@ -6,9 +6,12 @@ import androidx.lifecycle.viewModelScope
 import com.ejl191.weather.alerts.AlertNotifier
 import com.ejl191.weather.alerts.AlertWorker
 import com.ejl191.weather.core.AlertLevel
+import com.ejl191.weather.core.Normals
 import com.ejl191.weather.core.Place
 import com.ejl191.weather.core.UnitSystem
 import com.ejl191.weather.core.WeatherReport
+import com.ejl191.weather.core.dateOf
+import com.ejl191.weather.ui.Look
 import com.ejl191.weather.widget.WeatherWidget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -23,6 +26,8 @@ data class UiState(
     val loading: Boolean = false,
     val error: String? = null,
     val needsPlace: Boolean = false,
+    /** Averages for the place in [report], once known. */
+    val normals: Normals? = null,
 )
 
 data class SearchState(val results: List<Place> = emptyList(), val busy: Boolean = false, val message: String? = null)
@@ -46,7 +51,7 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             val cached = store.saved.value.active?.let(store::report)
-            state.value = UiState(report = cached, loading = true)
+            state.value = UiState(report = cached, loading = true, normals = cached?.let { store.normals(it.place) })
             // A chosen town should not wait for the phone to find itself.
             if (store.saved.value.selected == null) locate() else launch { locate() }
             val place = store.saved.value.active
@@ -55,17 +60,32 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             // Never leave another town's weather on screen under a new name.
-            if (state.value.report?.place != place) state.update { it.copy(report = store.report(place)) }
+            if (state.value.report?.place != place) state.update { it.copy(report = store.report(place), normals = store.normals(place)) }
             try {
                 val report = weather.repository.report(place)
                 store.putReport(report)
-                state.value = UiState(report = report)
+                state.value = UiState(report = report, normals = store.normals(place))
                 WeatherWidget.redrawAll(getApplication())
+                loadNormals(report)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 state.update { it.copy(loading = false, error = "Couldn't reach the forecast service. Check your connection and try again.") }
             }
+        }
+    }
+
+    /** Fetched once a year for each place. Without them the app just leaves the comparison out. */
+    private suspend fun loadNormals(report: WeatherReport) {
+        val today = report.forecast.run { dateOf(days.firstOrNull() ?: return) }
+        if ((store.normals(report.place)?.lastYear ?: 0) >= today.year - 1) return
+        try {
+            val normals = weather.repository.normals(report.place, today)
+            store.putNormals(report.place, normals)
+            state.update { if (it.report?.place == report.place) it.copy(normals = normals) else it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
     }
 
@@ -121,6 +141,8 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
         store.update { it.copy(units = units) }
         WeatherWidget.redrawAll(getApplication())
     }
+
+    fun setLook(look: Look) = store.update { it.copy(look = look) }
 
     fun find(query: String) {
         searchJob?.cancel()

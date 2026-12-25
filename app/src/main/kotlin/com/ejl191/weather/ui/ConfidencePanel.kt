@@ -32,7 +32,7 @@ fun AgreementMark(a: Agreement, modifier: Modifier = Modifier) = Canvas(
 ) {
     repeat(3) { i ->
         val on = i <= a.ordinal
-        diamond(size.width * (i + 0.5f) / 3, center.y, 4.dp.toPx(), if (on) Deco.Brass else Deco.BrassDim, on)
+        diamond(size.width * (i + 0.5f) / 3, center.y, 4.dp.toPx(), if (on) Deco.Accent else Deco.Line, on)
     }
 }
 
@@ -75,7 +75,7 @@ fun ConfidencePanel(c: Confidence, day: Day, u: Units) = Panel("How Sure Is This
     Row(Modifier.fillMaxWidth().padding(top = 12.dp).clearAndSetSemantics { }, Arrangement.Center, Alignment.CenterVertically) {
         Canvas(Modifier.size(8.dp)) { drawCircle(Deco.Muted) }
         Text("One model", Modifier.padding(start = 6.dp, end = 18.dp), style = MaterialTheme.typography.bodySmall, color = Deco.Muted)
-        Canvas(Modifier.size(10.dp)) { diamond(center.x, center.y, size.width / 2, Deco.Brass, true) }
+        Canvas(Modifier.size(10.dp)) { diamond(center.x, center.y, size.width / 2, Deco.Accent, true) }
         Text("Forecast shown", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall, color = Deco.Muted)
     }
     TextButton({ table = !table }, Modifier.align(Alignment.CenterHorizontally)) { Text(if (table) "Hide each model" else "See each model") }
@@ -134,9 +134,9 @@ private fun Strip(
         val rise = ends.size * 9f + 3f
         Canvas(Modifier.fillMaxWidth().height((rise + 13f).dp)) {
             val line = rise.dp.toPx()
-            drawLine(Deco.BrassDim, Offset(0f, line), Offset(size.width, line), 1.dp.toPx())
+            drawLine(Deco.Line, Offset(0f, line), Offset(size.width, line), 1.dp.toPx())
             dots.forEach { (x, level) -> drawCircle(Deco.Muted, 4.dp.toPx(), Offset(x.dp.toPx(), line - (6f + level * 9f).dp.toPx())) }
-            shown?.let { diamond(at(it).dp.toPx(), line + 7.dp.toPx(), 5.dp.toPx(), Deco.Brass, true) }
+            shown?.let { diamond(at(it).dp.toPx(), line + 7.dp.toPx(), 5.dp.toPx(), Deco.Accent, true) }
         }
     }
 }
